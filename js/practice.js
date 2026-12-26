@@ -7,11 +7,13 @@
  * - Unified non-overlapping audio playback with consistent TTS voice fallback
  */
 
-import { isEn } from "./i18n.js?v=2.4.1";
+import { isEn } from "./i18n.js?v=2.4.2";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
+const AUDIO_CDN_BASE = "https://audio.keyseki.com/v3";
 const dictCache = new Map();
 const audioCache = new Map();
+const missingCdnKeys = new Set();
 let currentAudio = null;
 let audioCtx = null;
 
@@ -116,6 +118,31 @@ function pickPreferredVoice(accent) {
   }
 }
 
+function buildKeysekiAudioUrl(text, accent = "us") {
+  const locale = accent === "uk" ? "en-GB" : "en-US";
+  const slug = (text || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
+  return `${AUDIO_CDN_BASE}/${locale}/${encodeURIComponent(slug)}.mp3`;
+}
+
+function preloadWordAudio(text, accent = "us") {
+  const clean = (text || "").trim();
+  if (!clean || clean.split(/\s+/).length > 4) return;
+  const key = `ks:${accent}:${clean.toLowerCase()}`;
+  if (missingCdnKeys.has(key) || audioCache.has(key)) return;
+  try {
+    const audio = new Audio(buildKeysekiAudioUrl(clean, accent));
+    audio.preload = "auto";
+    audio.addEventListener("error", () => {
+      missingCdnKeys.add(key);
+      audioCache.delete(key);
+    }, { once: true });
+    audioCache.set(key, audio);
+  } catch {}
+}
+
 export function speakText(text, accent = "us") {
   const clean = (text || "").trim();
   if (!clean) return;
@@ -144,29 +171,59 @@ export function speakText(text, accent = "us") {
     } catch {}
   };
 
+  // Full example sentences (>4 words) go straight to consistent TTS
   if (clean.split(/\s+/).length > 4) {
     fallbackTTS();
     return;
   }
 
-  const type = accent === "uk" ? 1 : 2;
-  const cacheKey = `${type}:${clean.toLowerCase()}`;
-  try {
-    let audio = audioCache.get(cacheKey);
-    if (!audio) {
-      const url = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&type=${type}`;
-      audio = new Audio(url);
-      audio.preload = "auto";
-      audioCache.set(cacheKey, audio);
+  const playYoudaoFallback = () => {
+    const type = accent === "uk" ? 1 : 2;
+    const yKey = `yd:${type}:${clean.toLowerCase()}`;
+    try {
+      let yAudio = audioCache.get(yKey);
+      if (!yAudio) {
+        yAudio = new Audio(`https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&type=${type}`);
+        yAudio.preload = "auto";
+        audioCache.set(yKey, yAudio);
+      }
+      currentAudio = yAudio;
+      yAudio.currentTime = 0;
+      const p = yAudio.play();
+      if (p && typeof p.catch === "function") p.catch(() => fallbackTTS());
+    } catch {
+      fallbackTTS();
     }
+  };
+
+  // Primary: unified KeySeki audio CDN (https://audio.keyseki.com/v3/en-US|en-GB/<word>.mp3)
+  const ksKey = `ks:${accent}:${clean.toLowerCase()}`;
+  if (missingCdnKeys.has(ksKey)) {
+    playYoudaoFallback();
+    return;
+  }
+
+  try {
+    let audio = audioCache.get(ksKey);
+    if (!audio) {
+      audio = new Audio(buildKeysekiAudioUrl(clean, accent));
+      audio.preload = "auto";
+      audioCache.set(ksKey, audio);
+    }
+    const onErr = () => {
+      missingCdnKeys.add(ksKey);
+      audioCache.delete(ksKey);
+      if (currentAudio === audio) playYoudaoFallback();
+    };
+    audio.addEventListener("error", onErr, { once: true });
     currentAudio = audio;
     audio.currentTime = 0;
     const p = audio.play();
     if (p && typeof p.catch === "function") {
-      p.catch(() => fallbackTTS());
+      p.catch(() => onErr());
     }
   } catch {
-    fallbackTTS();
+    playYoudaoFallback();
   }
 }
 
@@ -331,6 +388,11 @@ export function createPracticeController({ getDataVersion, onClose }) {
     renderStage();
     if (autoSpeak) {
       speakText(item.rec.word, prefs.accent);
+    }
+    // Preload next word's KeySeki audio for zero-latency playback
+    const nextItem = queue[qIdx + 1];
+    if (nextItem) {
+      preloadWordAudio(nextItem.rec.word, prefs.accent);
     }
   }
 
