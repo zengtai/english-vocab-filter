@@ -3133,9 +3133,9 @@ body.is-practicing {
   flex: 1;
   overflow-y: auto;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 24px 20px 36px;
+  padding: clamp(28px, 10vh, 92px) 20px 36px;
 }
 
 .prac-stage-wrap {
@@ -3252,6 +3252,16 @@ body.is-practicing {
   color: var(--accent);
 }
 
+.prac-icon-pill[hidden] {
+  display: none;
+}
+
+.prac-icon-pill.is-active {
+  background: var(--active-pill);
+  border-color: var(--active-pill-border);
+  color: var(--active-pill-text);
+}
+
 .prac-icon-pill .icon {
   width: 14px;
   height: 14px;
@@ -3259,6 +3269,7 @@ body.is-practicing {
 
 .prac-def-card {
   width: 100%;
+  min-height: 156px;
   background: var(--panel-subtle);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -3350,6 +3361,42 @@ body.is-practicing {
 .prac-het-contrast code {
   font-family: var(--font-mono);
   font-size: 0.8rem;
+}
+
+.prac-het-play {
+  margin-left: auto;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-size: 0.72rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.prac-het-play:hover {
+  opacity: 1;
+}
+
+.prac-kbd {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  line-height: 1;
+  padding: 2px 5px;
+  margin-left: 5px;
+  border-radius: 3px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--muted);
+  vertical-align: middle;
+}
+
+.prac-kbd-inv {
+  border-color: rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--primary-text);
 }
 
 .prac-example-box {

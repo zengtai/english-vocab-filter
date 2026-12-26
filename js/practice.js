@@ -1,18 +1,18 @@
 /**
- * English Vocab Filter — Phase 1 Immersive Typing & Scaffolded Recall Engine
- * Supports:
- * - Interleaved group mastery (L1 Copy -> L2/L3 Progressive Mask -> L4 Dictation)
- * - Polysemous sense switcher + curated Heteronym contrast bar
- * - Context-aware example sentence highlighting & cloze masking
- * - Bilingual definitions (ZH + persistent collapsible EN in zh UI; EN-only in en UI)
- * - US/UK audio pronunciation (cached Audio + Web Speech API fallback) + subtle Web Audio key feedback
+ * English Vocab Filter — Phase 1 Immersive Typing & Scaffolded Recall Engine (v2.4.1)
+ * - Balanced group partitioning (no 1-word trailing groups)
+ * - Full keyboard navigation in summary (Enter / M / R / Esc)
+ * - Top-anchored zero-CLS stage layout
+ * - Context-aware peek button (hidden in L1 where word is already visible)
+ * - Unified non-overlapping audio playback with consistent TTS voice fallback
  */
 
-import { isEn } from "./i18n.js?v=2.3.26";
+import { isEn } from "./i18n.js?v=2.4.1";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
 const dictCache = new Map();
 const audioCache = new Map();
+let currentAudio = null;
 let audioCtx = null;
 
 function loadPrefs() {
@@ -36,6 +36,26 @@ function savePrefs(prefs) {
   try {
     localStorage.setItem(PRAC_PREF_KEY, JSON.stringify(prefs));
   } catch {}
+}
+
+/**
+ * Partition `words` into balanced groups around `targetSize`
+ * so the last group never ends up with 1 lonely word (e.g. 11 -> 6 + 5, 22 -> 8 + 7 + 7).
+ */
+function buildBalancedGroups(words, targetSize = 10) {
+  const n = words.length;
+  if (n === 0) return [];
+  const numGroups = Math.max(1, Math.ceil(n / targetSize));
+  const baseSize = Math.floor(n / numGroups);
+  const remainder = n % numGroups;
+  const groups = [];
+  let idx = 0;
+  for (let g = 0; g < numGroups; g++) {
+    const sz = baseSize + (g < remainder ? 1 : 0);
+    groups.push(words.slice(idx, idx + sz));
+    idx += sz;
+  }
+  return groups;
 }
 
 function playBeep(kind = "key") {
@@ -75,29 +95,62 @@ function playBeep(kind = "key") {
   } catch {}
 }
 
+function pickPreferredVoice(accent) {
+  try {
+    const voices = window.speechSynthesis?.getVoices?.() || [];
+    if (!voices.length) return null;
+    const targetLang = accent === "uk" ? "en-GB" : "en-US";
+    const exact = voices.filter((v) => v.lang && v.lang.toLowerCase() === targetLang.toLowerCase());
+    const pool = exact.length ? exact : voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith("en"));
+    // Prefer consistent natural neural/system voices
+    const preferredNames = accent === "uk"
+      ? ["Google UK English Female", "Google UK English Male", "Daniel", "Serena", "Microsoft Libby", "Microsoft Sonia"]
+      : ["Google US English", "Samantha", "Alex", "Microsoft Aria", "Microsoft Jenny", "Microsoft Guy"];
+    for (const name of preferredNames) {
+      const hit = pool.find((v) => v.name && v.name.includes(name));
+      if (hit) return hit;
+    }
+    return pool[0] || null;
+  } catch {
+    return null;
+  }
+}
+
 export function speakText(text, accent = "us") {
   const clean = (text || "").trim();
   if (!clean) return;
-  const type = accent === "uk" ? 1 : 2;
-  const cacheKey = `${type}:${clean.toLowerCase()}`;
+
+  // Stop any previous audio cleanly to prevent overlapping voices
+  if (currentAudio) {
+    try {
+      currentAudio.pause();
+      currentAudio.currentTime = 0;
+    } catch {}
+    currentAudio = null;
+  }
+  try {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  } catch {}
 
   const fallbackTTS = () => {
     try {
       if (!("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(clean);
       u.lang = accent === "uk" ? "en-GB" : "en-US";
+      const voice = pickPreferredVoice(accent);
+      if (voice) u.voice = voice;
       u.rate = 0.96;
       window.speechSynthesis.speak(u);
     } catch {}
   };
 
-  // For short words/phrases, use cached dictionary audio; for full sentences use Web Speech API
   if (clean.split(/\s+/).length > 4) {
     fallbackTTS();
     return;
   }
 
+  const type = accent === "uk" ? 1 : 2;
+  const cacheKey = `${type}:${clean.toLowerCase()}`;
   try {
     let audio = audioCache.get(cacheKey);
     if (!audio) {
@@ -106,6 +159,7 @@ export function speakText(text, accent = "us") {
       audio.preload = "auto";
       audioCache.set(cacheKey, audio);
     }
+    currentAudio = audio;
     audio.currentTime = 0;
     const p = audio.play();
     if (p && typeof p.catch === "function") {
@@ -130,10 +184,6 @@ export async function loadDeckDict(deckId, dataVersion) {
   }
 }
 
-/**
- * Compute masked letter indices for L2/L3 progressive hiding.
- * Keeps first char and non-letter chars visible; hides vowels & interior letters (~45%).
- */
 function buildHiddenSet(word, stage) {
   const hidden = new Set();
   if (stage === "L1") return hidden;
@@ -152,7 +202,6 @@ function buildHiddenSet(word, stage) {
       if (isVowel || i % 2 === 1) hidden.add(i);
     }
   }
-  // Ensure at least 1 letter is hidden in L2 for 2+ letter words
   if (stage === "L2" && hidden.size === 0 && word.length > 1) {
     hidden.add(word.length - 1);
   }
@@ -172,7 +221,6 @@ function buildExampleHtml(example, targetWord, shouldMask) {
   const w = (targetWord || "").trim();
   if (!w) return escapeHtml(example);
   const esc = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // Match exact word or common inflected forms (s/es/ed/ing/d/r)
   const stem = w.length > 4 && /[ey]$/i.test(w) ? esc.slice(0, -1) : esc;
   const re = new RegExp(`\\b(${esc}(?:s|es|ed|ing|d)?|${stem}(?:ies|ied|ing|ed|es|er|est))\\b`, "gi");
   let matched = false;
@@ -200,16 +248,16 @@ export function createPracticeController({ getDataVersion, onClose }) {
   if (!overlay) return { open() {}, close() {}, refreshLang() {} };
 
   const prefs = loadPrefs();
-  let allWords = [];
   let deckMeta = null;
   let dictData = {};
-  let groupOffset = 0;
+  let groups = [];
+  let groupIdx = 0;
 
   // Session state
   let groupWords = [];
-  let passes = []; // e.g. ["L1", "L2", "L4"]
+  let passes = [];
   let passIdx = 0;
-  let queue = []; // [{ rec, senseIdx, requeued }]
+  let queue = [];
   let qIdx = 0;
   let cursor = 0;
   let currentHidden = new Set();
@@ -219,7 +267,8 @@ export function createPracticeController({ getDataVersion, onClose }) {
   let sessionStartMs = 0;
   let totalKeystrokes = 0;
   let correctKeystrokes = 0;
-  let mistakeMap = new Map(); // word -> { rec, count }
+  let streak = 0;
+  let mistakeMap = new Map();
   let isSummary = false;
 
   const $ = (id) => document.getElementById(id);
@@ -245,6 +294,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
     sessionStartMs = Date.now();
     totalKeystrokes = 0;
     correctKeystrokes = 0;
+    streak = 0;
     mistakeMap = new Map();
     isSummary = false;
     startPass(0);
@@ -284,6 +334,24 @@ export function createPracticeController({ getDataVersion, onClose }) {
     }
   }
 
+  function triggerPeek() {
+    const stage = passes[passIdx];
+    if (stage === "L1") return; // Already fully visible
+    peeking = !peeking;
+    if (peeking) {
+      cardHadError = true;
+      streak = 0;
+      clearTimeout(peekTimer);
+      peekTimer = setTimeout(() => {
+        peeking = false;
+        renderStage();
+      }, 1400);
+    } else {
+      clearTimeout(peekTimer);
+    }
+    renderStage();
+  }
+
   function syncToolbarUI() {
     const en = isEn();
     const deckEl = $("pracDeckName");
@@ -309,7 +377,6 @@ export function createPracticeController({ getDataVersion, onClose }) {
         : (prefs.soundFx ? "按键音效：开" : "按键音效：关");
     }
 
-    // Labels
     const modeMap = en
       ? { auto: "Auto (L1→L4)", copy: "Copy", mask: "Mask", dictate: "Dictate" }
       : { auto: "自动递进", copy: "跟打", mask: "遮蔽", dictate: "默写" };
@@ -342,9 +409,14 @@ export function createPracticeController({ getDataVersion, onClose }) {
     const pct = Math.min(100, Math.round((doneSteps / Math.max(1, totalSteps)) * 100));
     $("pracProgressFill").style.width = `${pct}%`;
     $("pracStageBadge").textContent = stageLabel(stage);
+
+    const groupPart = groups.length > 1
+      ? (en ? `Group ${groupIdx + 1}/${groups.length} · ` : `第 ${groupIdx + 1}/${groups.length} 组 · `)
+      : "";
+    const streakPart = streak >= 3 ? (en ? ` · 🔥 ${streak} streak` : ` · 🔥 连对 ${streak}`) : "";
     $("pracCounter").textContent = en
-      ? `Pass ${passIdx + 1}/${passes.length} · Word ${qIdx + 1}/${queue.length}`
-      : `阶段 ${passIdx + 1}/${passes.length} · 第 ${qIdx + 1}/${queue.length} 词`;
+      ? `${groupPart}Pass ${passIdx + 1}/${passes.length} · Word ${qIdx + 1}/${queue.length}${streakPart}`
+      : `${groupPart}阶段 ${passIdx + 1}/${passes.length} · 第 ${qIdx + 1}/${queue.length} 词${streakPart}`;
 
     // Word letter slots
     const wordEl = $("pracWordSlots");
@@ -381,10 +453,22 @@ export function createPracticeController({ getDataVersion, onClose }) {
     }
     wordEl.replaceChildren(frag);
 
-    // Phonetic + Heteronym badge + Irregular verb cue
+    // Phonetic + Speak + Context-aware Peek button (hidden in L1 where word is already visible!)
     const ipa = (prefs.accent === "uk" ? (activeSense.uk || dictEntry.uk) : (activeSense.us || dictEntry.us))
       || dictEntry.us || dictEntry.uk || "";
     $("pracPhonetic").textContent = ipa;
+    $("pracSpeakBtn").title = en ? "Replay audio (Ctrl / ')" : "重播发音 (Ctrl / ')";
+
+    const peekBtn = $("pracPeekBtn");
+    if (peekBtn) {
+      const canPeek = stage !== "L1";
+      peekBtn.hidden = !canPeek;
+      peekBtn.classList.toggle("is-active", peeking);
+      peekBtn.setAttribute("aria-pressed", peeking ? "true" : "false");
+      peekBtn.title = en
+        ? (peeking ? "Hide spelling (Tab)" : "Peek spelling for 1.4s (Tab)")
+        : (peeking ? "隐藏拼写 (Tab)" : "临时偷看拼写 1.4 秒 (Tab)");
+    }
 
     const hetBadge = $("pracHetBadge");
     if (hetBadge) {
@@ -402,7 +486,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
       }
     }
 
-    // Definition block (ZH + collapsible EN in zh UI; EN-only in en UI)
+    // Definition block
     const posEl = $("pracPosBadge");
     posEl.textContent = activeSense.pos || (rec.pos || []).join(" / ") || "";
     posEl.hidden = !posEl.textContent;
@@ -431,7 +515,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
       }
     }
 
-    // Polysemy sense switcher (when >1 senses)
+    // Polysemy sense switcher
     const senseBar = $("pracSenseBar");
     if (senses.length > 1) {
       senseBar.hidden = false;
@@ -457,7 +541,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
       senseBar.hidden = true;
     }
 
-    // Heteronym contrast reading bar
+    // Heteronym contrast reading bar (with clickable sentence playback!)
     const hetContrast = $("pracHetContrast");
     if (dictEntry.heteronym && senses.length > 1) {
       const other = senses.find((s, i) => i !== (item.senseIdx % senses.length) && (s.us !== activeSense.us || s.uk !== activeSense.uk));
@@ -466,6 +550,15 @@ export function createPracticeController({ getDataVersion, onClose }) {
         const otherIpa = prefs.accent === "uk" ? (other.uk || other.us) : (other.us || other.uk);
         const otherMeaning = en ? other.en : other.zh;
         hetContrast.innerHTML = `<span class="prac-het-lbl">${en ? "Alt reading:" : "另读对照："}</span><strong>${escapeHtml(other.pos)}</strong> <code>${escapeHtml(otherIpa)}</code> <span>${escapeHtml(otherMeaning)}</span>`;
+        if (other.ex) {
+          const playAlt = document.createElement("button");
+          playAlt.type = "button";
+          playAlt.className = "prac-het-play";
+          playAlt.title = en ? "Hear alt reading in context" : "试听另读例句";
+          playAlt.textContent = en ? "🔊 Hear" : "🔊 听例句";
+          playAlt.onclick = () => speakText(other.ex, prefs.accent);
+          hetContrast.appendChild(playAlt);
+        }
       } else {
         hetContrast.hidden = true;
       }
@@ -473,7 +566,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
       hetContrast.hidden = true;
     }
 
-    // Example sentence (highlighted in L1, cloze-masked in L2/L4)
+    // Example sentence
     const exBox = $("pracExampleBox");
     const exText = activeSense.ex || senses.find((s) => s.ex)?.ex || "";
     const exZh = activeSense.ex_zh || "";
@@ -492,10 +585,10 @@ export function createPracticeController({ getDataVersion, onClose }) {
       exBox.hidden = true;
     }
 
-    // Keyboard shortcut footer hint
+    const peekHint = stage === "L1" ? "" : (en ? " · Tab: Peek" : " · Tab 偷看提示");
     $("pracShortcutHint").textContent = en
-      ? "Type directly · Tab: Peek 1s · Ctrl / ': Replay audio · ↓: Switch sense · Esc: Exit"
-      : "直接敲击键盘输入 · Tab 偷看提示 · Ctrl / ' 重播发音 · ↓ 切换多义项 · Esc 返回筛选";
+      ? `Type directly${peekHint} · Ctrl / ': Replay audio · ↓: Switch sense · Esc: Exit`
+      : `直接敲击键盘输入${peekHint} · Ctrl / ' 重播发音 · ↓ 切换多义项 · Esc 返回筛选`;
   }
 
   function showSummary() {
@@ -510,7 +603,10 @@ export function createPracticeController({ getDataVersion, onClose }) {
     const wpm = Math.round((correctKeystrokes / 5) / Math.max(0.05, minutes));
     const acc = totalKeystrokes > 0 ? Math.round((correctKeystrokes / totalKeystrokes) * 100) : 100;
 
-    $("pracSumTitle").textContent = en ? "Round Complete!" : "本轮练习完成！";
+    const grpBadge = groups.length > 1
+      ? (en ? ` (Group ${groupIdx + 1}/${groups.length})` : `（第 ${groupIdx + 1} / ${groups.length} 组）`)
+      : "";
+    $("pracSumTitle").textContent = (en ? "Round Complete!" : "本轮练习完成！") + grpBadge;
     $("pracSumWpm").textContent = String(wpm);
     $("pracSumAcc").textContent = `${acc}%`;
     $("pracSumTime").textContent = elapsedSec >= 60 ? `${Math.floor(elapsedSec / 60)}m ${elapsedSec % 60}s` : `${elapsedSec}s`;
@@ -523,7 +619,9 @@ export function createPracticeController({ getDataVersion, onClose }) {
     if (mistakes.length) {
       mBox.hidden = false;
       retryBtn.hidden = false;
-      retryBtn.textContent = en ? `Drill ${mistakes.length} Mistakes` : `只重练错词 (${mistakes.length})`;
+      retryBtn.innerHTML = en
+        ? `Drill ${mistakes.length} Mistakes <kbd class="prac-kbd">M</kbd>`
+        : `只重练错词 (${mistakes.length}) <kbd class="prac-kbd">M</kbd>`;
       $("pracMistakesTitle").textContent = en ? `Words to review (${mistakes.length})` : `本轮易错词（${mistakes.length} 词）`;
       mList.innerHTML = mistakes.map(({ rec, count }) => {
         const d = dictData[rec.word.toLowerCase()];
@@ -537,18 +635,32 @@ export function createPracticeController({ getDataVersion, onClose }) {
     }
 
     const nextBtn = $("pracNextGroupBtn");
-    const nextStart = groupOffset + groupWords.length;
-    const remain = allWords.length - nextStart;
-    if (remain > 0) {
+    const hasNext = groupIdx + 1 < groups.length;
+    if (hasNext) {
       nextBtn.hidden = false;
-      const nextCount = Math.min(prefs.groupSize, remain);
-      nextBtn.textContent = en ? `Next ${nextCount} Words →` : `下一组 ${nextCount} 词 →`;
+      const nextCount = groups[groupIdx + 1].length;
+      nextBtn.innerHTML = en
+        ? `Next ${nextCount} Words → <kbd class="prac-kbd prac-kbd-inv">Enter</kbd>`
+        : `下一组 ${nextCount} 词 → <kbd class="prac-kbd prac-kbd-inv">Enter</kbd>`;
     } else {
       nextBtn.hidden = true;
     }
-    $("pracRestartBtn").textContent = en ? "Repeat Round" : "再练本组";
-    $("pracBackDoneBtn").textContent = en ? "Back to Filter" : "返回词库筛选";
+    $("pracRestartBtn").innerHTML = en
+      ? `Repeat Round <kbd class="prac-kbd">${hasNext ? "R" : "Enter"}</kbd>`
+      : `再练本组 <kbd class="prac-kbd">${hasNext ? "R" : "Enter"}</kbd>`;
+    $("pracBackDoneBtn").innerHTML = en
+      ? `Back to Filter <kbd class="prac-kbd">Esc</kbd>`
+      : `返回词库筛选 <kbd class="prac-kbd">Esc</kbd>`;
     if (prefs.soundFx) playBeep("done");
+  }
+
+  function goNextGroup() {
+    if (groupIdx + 1 < groups.length) {
+      groupIdx += 1;
+      startRound(groups[groupIdx]);
+    } else {
+      startRound(groupWords);
+    }
   }
 
   function handleKeyDown(e) {
@@ -558,7 +670,24 @@ export function createPracticeController({ getDataVersion, onClose }) {
       close();
       return;
     }
-    if (isSummary) return;
+
+    // Full-keyboard summary navigation!
+    if (isSummary) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        goNextGroup();
+      } else if (k === "m" && mistakeMap.size > 0) {
+        e.preventDefault();
+        const mWords = Array.from(mistakeMap.values()).map((x) => x.rec);
+        if (mWords.length) startRound(mWords);
+      } else if (k === "r") {
+        e.preventDefault();
+        startRound(groupWords);
+      }
+      return;
+    }
 
     // Audio replay: Control (single tap) or '
     if (e.key === "'" || (e.key === "Control" && !e.shiftKey && !e.altKey && !e.metaKey)) {
@@ -572,17 +701,10 @@ export function createPracticeController({ getDataVersion, onClose }) {
     const item = queue[qIdx];
     if (!item) return;
 
-    // Peek spelling for 1.1s on Tab
+    // Peek spelling on Tab (only effective when letters are masked)
     if (e.key === "Tab") {
       e.preventDefault();
-      peeking = true;
-      cardHadError = true;
-      renderStage();
-      clearTimeout(peekTimer);
-      peekTimer = setTimeout(() => {
-        peeking = false;
-        renderStage();
-      }, 1100);
+      triggerPeek();
       return;
     }
 
@@ -594,7 +716,6 @@ export function createPracticeController({ getDataVersion, onClose }) {
       return;
     }
 
-    // Ignore non-character keys
     if (e.key.length !== 1) return;
     e.preventDefault();
 
@@ -603,7 +724,6 @@ export function createPracticeController({ getDataVersion, onClose }) {
     if (expected === undefined) return;
 
     totalKeystrokes += 1;
-    // Accept case-insensitive match or normalized accent fallback (e.g. e for é)
     const normExp = expected.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const normKey = e.key.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -614,24 +734,28 @@ export function createPracticeController({ getDataVersion, onClose }) {
 
       if (cursor >= targetWord.length) {
         if (cardHadError) {
+          streak = 0;
           const prev = mistakeMap.get(targetWord) || { rec: item.rec, count: 0 };
           prev.count += 1;
           mistakeMap.set(targetWord, prev);
           if (!item.requeued) {
             queue.push({ rec: item.rec, senseIdx: item.senseIdx, requeued: true });
           }
+        } else {
+          streak += 1;
         }
         renderStage();
         if (prefs.soundFx) playBeep("done");
         setTimeout(() => {
           qIdx += 1;
           loadCurrentCard(true);
-        }, 160);
+        }, 150);
       } else {
         renderStage();
       }
     } else {
       cardHadError = true;
+      streak = 0;
       if (prefs.soundFx) playBeep("error");
       const activeSlot = $("pracWordSlots").querySelector(".prac-char.is-active");
       if (activeSlot) {
@@ -644,23 +768,13 @@ export function createPracticeController({ getDataVersion, onClose }) {
 
   document.addEventListener("keydown", handleKeyDown);
 
-  // Wire controls
   $("pracExitBtn").onclick = close;
   $("pracBackDoneBtn").onclick = close;
   $("pracSpeakBtn").onclick = () => {
     const item = queue[qIdx];
     if (item) speakText(item.rec.word, prefs.accent);
   };
-  $("pracPeekBtn").onclick = () => {
-    peeking = true;
-    cardHadError = true;
-    renderStage();
-    clearTimeout(peekTimer);
-    peekTimer = setTimeout(() => {
-      peeking = false;
-      renderStage();
-    }, 1200);
-  };
+  $("pracPeekBtn").onclick = triggerPeek;
   $("pracEnToggleBtn").onclick = () => {
     prefs.showEnDef = !prefs.showEnDef;
     savePrefs(prefs);
@@ -676,6 +790,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
     btn.onclick = () => {
       prefs.mode = btn.dataset.pracMode;
       savePrefs(prefs);
+      btn.blur();
       startRound(groupWords);
     };
   });
@@ -683,6 +798,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
     btn.onclick = () => {
       prefs.accent = btn.dataset.pracAccent;
       savePrefs(prefs);
+      btn.blur();
       renderStage();
       const item = queue[qIdx];
       if (item) speakText(item.rec.word, prefs.accent);
@@ -694,31 +810,34 @@ export function createPracticeController({ getDataVersion, onClose }) {
     if (mWords.length) startRound(mWords);
   };
   $("pracRestartBtn").onclick = () => startRound(groupWords);
-  $("pracNextGroupBtn").onclick = () => {
-    groupOffset += groupWords.length;
-    const nextSlice = allWords.slice(groupOffset, groupOffset + prefs.groupSize);
-    if (nextSlice.length) startRound(nextSlice);
-  };
+  $("pracNextGroupBtn").onclick = goNextGroup;
 
   async function open(words, meta) {
     if (!words || !words.length) return;
-    allWords = words;
+    if (document.activeElement && typeof document.activeElement.blur === "function") {
+      document.activeElement.blur();
+    }
     deckMeta = meta;
-    groupOffset = 0;
+    groups = buildBalancedGroups(words, prefs.groupSize);
+    groupIdx = 0;
     overlay.hidden = false;
     document.body.classList.add("is-practicing");
 
-    // Show quick loading state while fetching lazy dict JSON
     $("pracStageWrap").hidden = false;
     $("pracSummaryWrap").hidden = true;
     $("pracWordSlots").innerHTML = `<span class="prac-loading">${isEn() ? "Loading dictionary & examples…" : "正在加载词典与例句…"}</span>`;
 
     dictData = await loadDeckDict(meta?.id || "cet46", getDataVersion());
-    startRound(allWords.slice(0, prefs.groupSize));
+    startRound(groups[0]);
   }
 
   function close() {
     clearTimeout(peekTimer);
+    if (currentAudio) {
+      try { currentAudio.pause(); } catch {}
+      currentAudio = null;
+    }
+    try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch {}
     overlay.hidden = true;
     document.body.classList.remove("is-practicing");
     if (onClose) onClose();
