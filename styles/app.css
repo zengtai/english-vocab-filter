@@ -3135,12 +3135,12 @@ body.is-practicing {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: clamp(28px, 10vh, 92px) 20px 36px;
+  padding: clamp(28px, calc(30vh - 96px), 260px) 20px 44px;
 }
 
 .prac-stage-wrap {
   width: 100%;
-  max-width: 720px;
+  max-width: 760px;
   display: flex;
   flex-direction: column;
   align-items: center;
