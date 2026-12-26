@@ -747,10 +747,11 @@ export function createPracticeController({ getDataVersion, onClose }) {
 
     const irrCue = $("pracIrrCue");
     if (irrCue) {
-      if (irrMode) {
+      const showCue = stage === "L1" || peeking;
+      if (irrMode && showCue) {
         irrCue.hidden = false;
         irrCue.textContent = en ? `Pattern ${rec.irr_pattern}` : `${rec.irr_pattern} 变形规律`;
-      } else if (rec.is_irregular && rec.irr_past) {
+      } else if (!irrMode && rec.is_irregular && rec.irr_past && showCue) {
         irrCue.hidden = false;
         irrCue.textContent = `${rec.irr_pattern}: ${rec.word} → ${rec.irr_past} → ${rec.irr_pp}`;
       } else {
