@@ -2536,7 +2536,7 @@ dialog.app-dialog::backdrop {
 
 .notion-select-menu {
   position: fixed;
-  z-index: 1000;
+  z-index: 1300;
   background: var(--panel);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-card);
@@ -3105,6 +3105,38 @@ body.is-practicing {
   gap: 10px;
 }
 
+.prac-font-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.prac-font-select {
+  width: auto;
+  min-width: 124px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 0.75rem;
+  background: var(--panel-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.prac-bold-btn {
+  min-width: 28px;
+  padding: 0 8px;
+  justify-content: center;
+  font-family: var(--font-sans);
+}
+
+.prac-bold-btn.active {
+  background: var(--active-pill);
+  color: var(--active-pill-text);
+}
+
 .prac-stage-badge {
   font-size: 0.78rem;
   font-weight: 600;
@@ -3169,9 +3201,9 @@ body.is-practicing {
 }
 
 .prac-char {
-  font-family: var(--font-sans);
+  font-family: var(--prac-word-font, var(--font-sans));
   font-size: clamp(2.15rem, 4.6vw, 3.35rem);
-  font-weight: 600;
+  font-weight: var(--prac-word-weight, 700);
   line-height: 1.15;
   letter-spacing: 0.01em;
   text-align: center;
@@ -3179,6 +3211,11 @@ body.is-practicing {
   border-bottom: 3px solid transparent;
   padding: 0 1px 4px;
   transition: color 0.1s ease, border-color 0.1s ease, transform 0.1s ease;
+}
+
+.prac-word-slots[data-prac-mono="true"] .prac-char {
+  min-width: 0.64em;
+  padding: 0 2px 4px;
 }
 
 .prac-char.is-space {

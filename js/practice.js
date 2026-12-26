@@ -7,10 +7,16 @@
  * - Unified non-overlapping audio playback with consistent TTS voice fallback
  */
 
-import { isEn } from "./i18n.js?v=2.4.2";
+import { isEn } from "./i18n.js?v=2.4.7";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
 const AUDIO_CDN_BASE = "https://audio.keyseki.com/v3";
+const PRAC_FONT_STACKS = {
+  sans: '"Noto Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  roboto_mono: '"Roboto Mono", "RobotoMono Nerd Font", "RobotoMono NF", monospace',
+  noto_mono: '"Noto Sans Mono", "NotoSansMono Nerd Font", monospace',
+  jetbrains_mono: '"JetBrains Mono", "JetBrains Mono NL", "JetBrainsMono Nerd Font", "JetBrainsMono Nerd Font Mono", "JetBrainsMono NF", "JetBrainsMono NFM", monospace',
+};
 const dictCache = new Map();
 const audioCache = new Map();
 const missingCdnKeys = new Set();
@@ -28,10 +34,13 @@ function loadPrefs() {
         showEnDef: p.showEnDef !== false,
         soundFx: p.soundFx !== false,
         groupSize: [10, 15, 20].includes(Number(p.groupSize)) ? Number(p.groupSize) : 10,
+        fontPreset: ["sans", "roboto_mono", "noto_mono", "jetbrains_mono", "custom"].includes(p.fontPreset) ? p.fontPreset : "sans",
+        customFont: typeof p.customFont === "string" ? p.customFont.trim().slice(0, 64) : "",
+        wordBold: p.wordBold !== false,
       };
     }
   } catch {}
-  return { mode: "auto", accent: "us", showEnDef: true, soundFx: true, groupSize: 10 };
+  return { mode: "auto", accent: "us", showEnDef: true, soundFx: true, groupSize: 10, fontPreset: "sans", customFont: "", wordBold: true };
 }
 
 function savePrefs(prefs) {
@@ -437,6 +446,41 @@ export function createPracticeController({ getDataVersion, onClose }) {
       soundBtn.title = en
         ? (prefs.soundFx ? "Key sound ON" : "Key sound OFF")
         : (prefs.soundFx ? "按键音效：开" : "按键音效：关");
+    }
+
+    // Apply practice word font & bold preference
+    const wordSlots = $("pracWordSlots");
+    let fontStack = PRAC_FONT_STACKS[prefs.fontPreset] || PRAC_FONT_STACKS.sans;
+    if (prefs.fontPreset === "custom" && prefs.customFont) {
+      const safeName = prefs.customFont.replace(/["\\;]/g, "");
+      fontStack = `"${safeName}", ${PRAC_FONT_STACKS.sans}`;
+    }
+    overlay.style.setProperty("--prac-word-font", fontStack);
+    overlay.style.setProperty("--prac-word-weight", prefs.wordBold ? "700" : "500");
+    if (wordSlots) {
+      const isMono = prefs.fontPreset === "roboto_mono" || prefs.fontPreset === "noto_mono" || prefs.fontPreset === "jetbrains_mono"
+        || (prefs.fontPreset === "custom" && /mono|code|consolas|courier/i.test(prefs.customFont));
+      wordSlots.setAttribute("data-prac-mono", isMono ? "true" : "false");
+    }
+
+    const fontSel = $("pracFontSelect");
+    if (fontSel) {
+      const customOpt = fontSel.querySelector('option[value="custom"]');
+      if (customOpt) {
+        customOpt.textContent = prefs.customFont
+          ? (en ? `Custom (${prefs.customFont})…` : `自定义 (${prefs.customFont})…`)
+          : (en ? "Custom local font…" : "自定义本机字体…");
+      }
+      fontSel.value = prefs.fontPreset;
+    }
+
+    const boldBtn = $("pracBoldBtn");
+    if (boldBtn) {
+      boldBtn.classList.toggle("active", prefs.wordBold);
+      boldBtn.setAttribute("aria-pressed", prefs.wordBold ? "true" : "false");
+      boldBtn.title = en
+        ? (prefs.wordBold ? "Bold ON (700)" : "Bold OFF (500)")
+        : (prefs.wordBold ? "粗体：开 (700)" : "粗体：关 (500)");
     }
 
     const modeMap = en
@@ -847,6 +891,39 @@ export function createPracticeController({ getDataVersion, onClose }) {
     savePrefs(prefs);
     syncToolbarUI();
   };
+  const pracFontSelect = $("pracFontSelect");
+  if (pracFontSelect) {
+    pracFontSelect.onchange = () => {
+      const val = pracFontSelect.value;
+      if (val === "custom") {
+        const input = window.prompt(
+          isEn()
+            ? "Enter local font family name (e.g. Fira Code, Cascadia Mono, Inter):"
+            : "请输入本机已安装的字体名称（如 Fira Code、Cascadia Mono、Maple Mono、Inter）：",
+          prefs.customFont || "Fira Code"
+        );
+        if (input && input.trim()) {
+          prefs.fontPreset = "custom";
+          prefs.customFont = input.trim().slice(0, 64);
+          savePrefs(prefs);
+        }
+      } else {
+        prefs.fontPreset = val;
+        savePrefs(prefs);
+      }
+      pracFontSelect.blur();
+      syncToolbarUI();
+    };
+  }
+  const pracBoldBtn = $("pracBoldBtn");
+  if (pracBoldBtn) {
+    pracBoldBtn.onclick = () => {
+      prefs.wordBold = !prefs.wordBold;
+      savePrefs(prefs);
+      pracBoldBtn.blur();
+      syncToolbarUI();
+    };
+  }
 
   overlay.querySelectorAll("[data-prac-mode]").forEach((btn) => {
     btn.onclick = () => {
