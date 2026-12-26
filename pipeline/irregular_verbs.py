@@ -10,7 +10,7 @@ IRREGULAR_VERBS: dict[str, tuple[str, str]] = {
     # === 2022 新课标 106 核心不规则动词 ===
     "awake": ("awoke", "awoken"),
     "be": ("was / were", "been"),
-    "bear": ("bore", "born / borne"),
+    "bear": ("bore", "borne / born"),
     "beat": ("beat", "beaten"),
     "become": ("became", "become"),
     "begin": ("began", "begun"),

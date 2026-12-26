@@ -80,7 +80,7 @@ EXAMPLES_PART2: dict[str, dict[str, tuple[str, str, str]]] = {
         "pp": ("The school bell has already rung, so let's hurry inside.", "上课铃已经响了，我们快进教室吧。", "has already"),
     },
     "rise": {
-        "base": ("The sun rises early over the eastern hills in summer.", "夏天太阳很早就会从东边的山丘升起。", "in summer"),
+        "base": ("Hot air balloons rise slowly into the morning sky.", "热气球缓缓升上清晨的天空。", "slowly"),
         "past": ("Fresh bread prices rose slightly at the bakery last month.", "上个月面包店的新鲜面包价格小幅上涨了。", "last month"),
         "pp": ("Average temperatures have risen noticeably over the past decade.", "过去十年里，平均气温明显上升了。", "have"),
     },
@@ -209,7 +209,7 @@ EXAMPLES_PART2: dict[str, dict[str, tuple[str, str, str]]] = {
         "pp": ("The tailor has slit the side seam for easier movement.", "裁缝在侧缝开了叉，方便走动。", "has"),
     },
     "smell": {
-        "base": ("Freshly baked bread always smells wonderful in the morning.", "清晨刚出炉的面包总是香气扑鼻。", "always"),
+        "base": ("Freshly baked cookies always smell wonderful in the morning.", "清晨刚烤好的曲奇总是香气扑鼻。", "always"),
         "past": ("We smelled wood smoke coming from the cabin last night.", "昨晚我们闻到木屋飘来的柴火烟味。", "last night"),
         "pp": ("I have never smelled roses quite as sweet as these.", "我从未闻过像这样香甜的玫瑰。", "have never"),
     },
@@ -279,7 +279,7 @@ EXAMPLES_PART2: dict[str, dict[str, tuple[str, str, str]]] = {
         "pp": ("My wallet was stolen on a crowded bus last month.", "我上个月在拥挤的公交车上钱包被偷了。", "was"),
     },
     "stick": {
-        "base": ("Wet snow sticks easily to your winter boots.", "湿雪很容易粘在冬靴上。", "easily"),
+        "base": ("Wet leaves easily stick to your shoes after rain.", "雨后湿树叶很容易粘在鞋子上。", "easily"),
         "past": ("She stuck a bright reminder note on her monitor yesterday.", "她昨天在显示器上贴了一张醒目的便利贴。", "yesterday"),
         "pp": ("We have been stuck in heavy highway traffic for an hour.", "我们已经在拥堵的高速公路上堵了一个小时了。", "have been"),
     },

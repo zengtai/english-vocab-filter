@@ -288,6 +288,22 @@ HOMOGRAPH_IPA_KEY: dict[tuple[str, str, str], str] = {
 }
 
 
+# Ensure primary sense (senses[0]) in dict_irregular_verbs.json is always the
+# irregular verb meaning (fixing noun/adj-first or archaic ECDICT entries).
+VERB_SENSE_FIXES: dict[str, dict[str, str]] = {
+    "wind": {"pos": "v.", "zh": "缠绕；上发条；蜿蜒", "en": "to wrap around, twist, or turn a key/mechanism"},
+    "tear": {"pos": "v.", "zh": "撕裂；撕破；扯下", "en": "to pull or rip something apart into pieces"},
+    "upset": {"pos": "v.", "zh": "使心烦；打乱；弄翻", "en": "to make someone worried/unhappy, or to disrupt a plan"},
+    "can": {"pos": "modal v.", "zh": "能；能够；可以（情态动词）", "en": "used to express ability, possibility, or permission"},
+    "will": {"pos": "modal v.", "zh": "将；会；愿意（情态动词）", "en": "used to express future tense, willingness, or determination"},
+    "lie": {"pos": "v.", "zh": "躺；平放；位于（表「说谎」时为规则动词 lied）", "en": "to be in or move into a flat horizontal position"},
+    "ring": {"pos": "v.", "zh": "响铃；按铃；打电话", "en": "to make a clear resonant sound like a bell, or call by phone"},
+    "bid": {"pos": "v.", "zh": "出价；投标；祝愿", "en": "to offer a price at an auction or submit a tender"},
+    "stick": {"pos": "v.", "zh": "粘贴；卡住；坚持", "en": "to attach with glue/adhesion, or remain fixed in place"},
+    "bear": {"pos": "v.", "zh": "承受；承担；忍受（注：被动 be born 表「出生」）", "en": "to carry, support, or endure something difficult"},
+}
+
+
 def split_variants(s: str) -> list[str]:
     if not s or s.strip() in ("—", "-"):
         return []
@@ -335,6 +351,27 @@ def main() -> None:
             entry["us"] = b_us
         if b_uk:
             entry["uk"] = b_uk
+
+        # Fix primary sense when ECDICT put a noun/adj/archaic meaning first
+        if wl in VERB_SENSE_FIXES:
+            fix = VERB_SENSE_FIXES[wl]
+            senses = entry.get("senses") or []
+            if senses:
+                s0 = dict(senses[0])
+                s0["pos"] = fix["pos"]
+                s0["zh"] = fix["zh"]
+                s0["en"] = fix["en"]
+                if b_us:
+                    s0["us"] = b_us
+                if b_uk:
+                    s0["uk"] = b_uk
+                # Move previous non-verb sense to senses[1] if it was a heteronym contrast (wind/tear/upset)
+                if wl in ("wind", "tear", "upset") and len(senses) > 1:
+                    entry["senses"] = [s0, senses[0]]
+                else:
+                    entry["senses"] = [s0] + senses[1:]
+            else:
+                entry["senses"] = [dict(fix)]
 
         if wl == "be":
             tense_variants = {

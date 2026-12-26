@@ -361,7 +361,7 @@ const IRR_ALT_NOTES = {
 
   // 2. Semantic / grammatical distinction (4 verbs)
   "bear:borne": { zh: "承担/忍受；born 表出生", en: "carried; born = birth" },
-  "bear:born": { zh: "表出生 (be born)", en: "for birth (be born)" },
+  "bear:born": { zh: "仅用于被动表出生 (be born)", en: "only passive for birth (be born)" },
   "clothe:clad": { zh: "文学/复合定语，如 snow-clad", en: "literary / adj." },
   "clothe:clothed": { zh: "日常穿衣常用", en: "everyday verb" },
   "light:lighted": { zh: "多作前置定语，如 a lighted candle", en: "attributive adj." },

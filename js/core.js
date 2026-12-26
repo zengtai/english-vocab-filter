@@ -476,7 +476,7 @@ const IRR_VARIANT_PREFS = {
   get:    { us: ["got", "gotten"],      uk: ["got", "got"] },
   dive:   { us: ["dove", "dived"],      uk: ["dived", "dived"] },
   prove:  { us: ["proved", "proven"],   uk: ["proved", "proved"] },
-  bear:   { us: ["bore", "born"],       uk: ["bore", "born"] },
+  bear:   { us: ["bore", "borne"],      uk: ["bore", "borne"] },
   clothe: { us: ["clothed", "clothed"], uk: ["clothed", "clothed"] },
   dwell:  { us: ["dwelt", "dwelt"],     uk: ["dwelt", "dwelt"] },
   knit:   { us: ["knitted", "knitted"], uk: ["knitted", "knitted"] },

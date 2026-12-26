@@ -28,7 +28,7 @@ EXAMPLES_PART1: dict[str, dict[str, tuple[str, str, str]]] = {
     "bear": {
         "base": ("This wooden bridge can bear heavy trucks safely.", "这座木桥可以安全承受重型卡车的重量。", "can"),
         "past": ("He bore the heavy workload without complaining once.", "他承担了繁重的工作量，一句怨言也没有。", "without"),
-        "pp": ("My younger sister was born in a small coastal town.", "我的妹妹出生在一个海滨小镇。", "was"),
+        "pp": ("The heavy repair costs have been borne by the insurance company.", "高额维修费用已由保险公司承担。", "have been"),
     },
     "beat": {
         "base": ("We always beat the traffic by leaving at seven.", "我们总是七点出发来避开早高峰堵车。", "always"),
