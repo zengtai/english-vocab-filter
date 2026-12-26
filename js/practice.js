@@ -7,8 +7,8 @@
  * - Balanced group partitioning, full keyboard summary shortcuts, KeySeki CDN audio
  */
 
-import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.0";
-import { isEn } from "./i18n.js?v=2.5.0";
+import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.1";
+import { isEn } from "./i18n.js?v=2.5.1";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
 const AUDIO_CDN_BASE = "https://audio.keyseki.com/v3";
@@ -115,31 +115,40 @@ function pickPreferredVoice(accent) {
   }
 }
 
-function buildKeysekiAudioUrl(text, accent = "us") {
+function buildKeysekiAudioUrl(text, accent = "us", customSlug = "") {
   const locale = accent === "uk" ? "en-GB" : "en-US";
-  const slug = (text || "").trim().toLowerCase().replace(/\s+/g, "_");
+  const slug = customSlug
+    ? customSlug.trim().toLowerCase()
+    : (text || "").trim().toLowerCase().replace(/\s+/g, "_");
   return `${AUDIO_CDN_BASE}/${locale}/${encodeURIComponent(slug)}.mp3`;
 }
 
-function preloadWordAudio(text, accent = "us") {
+function preloadWordAudio(text, accent = "us", opts = {}) {
   const clean = (text || "").trim();
-  if (!clean || clean.split(/\s+/).length > 4) return;
-  const key = `ks:${accent}:${clean.toLowerCase()}`;
+  const slug = (opts?.audioSlug || "").trim().toLowerCase();
+  if (!slug && (!clean || clean.split(/\s+/).length > 4)) return;
+  const key = `ks:${accent}:${slug || clean.toLowerCase()}`;
   if (missingCdnKeys.has(key) || audioCache.has(key)) return;
   try {
-    const audio = new Audio(buildKeysekiAudioUrl(clean, accent));
+    const audio = new Audio(buildKeysekiAudioUrl(clean, accent, slug));
     audio.preload = "auto";
     audio.addEventListener("error", () => {
       missingCdnKeys.add(key);
       audioCache.delete(key);
+      if (slug) {
+        const fb = (opts?.fallbackText || clean).trim();
+        if (fb) preloadWordAudio(fb, accent);
+      }
     }, { once: true });
     audioCache.set(key, audio);
   } catch {}
 }
 
-export function speakText(text, accent = "us") {
+export function speakText(text, accent = "us", opts = {}) {
   const clean = (text || "").trim();
-  if (!clean) return;
+  const customSlug = (opts?.audioSlug || "").trim().toLowerCase();
+  const fallbackText = (opts?.fallbackText || clean).trim();
+  if (!clean && !customSlug) return;
 
   if (currentAudio) {
     try {
@@ -152,10 +161,12 @@ export function speakText(text, accent = "us") {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   } catch {}
 
+  const speakWord = fallbackText || clean;
+
   const fallbackTTS = () => {
     try {
       if (!("speechSynthesis" in window)) return;
-      const u = new SpeechSynthesisUtterance(clean);
+      const u = new SpeechSynthesisUtterance(speakWord);
       u.lang = accent === "uk" ? "en-GB" : "en-US";
       const voice = pickPreferredVoice(accent);
       if (voice) u.voice = voice;
@@ -164,18 +175,18 @@ export function speakText(text, accent = "us") {
     } catch {}
   };
 
-  if (clean.split(/\s+/).length > 4) {
+  if (!customSlug && speakWord.split(/\s+/).length > 4) {
     fallbackTTS();
     return;
   }
 
   const playYoudaoFallback = () => {
     const type = accent === "uk" ? 1 : 2;
-    const yKey = `yd:${type}:${clean.toLowerCase()}`;
+    const yKey = `yd:${type}:${speakWord.toLowerCase()}`;
     try {
       let yAudio = audioCache.get(yKey);
       if (!yAudio) {
-        yAudio = new Audio(`https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&type=${type}`);
+        yAudio = new Audio(`https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(speakWord)}&type=${type}`);
         yAudio.preload = "auto";
         audioCache.set(yKey, yAudio);
       }
@@ -188,33 +199,42 @@ export function speakText(text, accent = "us") {
     }
   };
 
-  const ksKey = `ks:${accent}:${clean.toLowerCase()}`;
-  if (missingCdnKeys.has(ksKey)) {
-    playYoudaoFallback();
-    return;
-  }
+  const playCdnBySlug = (slugOrWord, isCustom, onMiss) => {
+    const ksKey = `ks:${accent}:${slugOrWord.toLowerCase()}`;
+    if (missingCdnKeys.has(ksKey)) {
+      onMiss();
+      return;
+    }
+    try {
+      let audio = audioCache.get(ksKey);
+      if (!audio) {
+        audio = new Audio(buildKeysekiAudioUrl(slugOrWord, accent, isCustom ? slugOrWord : ""));
+        audio.preload = "auto";
+        audioCache.set(ksKey, audio);
+      }
+      const onErr = () => {
+        missingCdnKeys.add(ksKey);
+        audioCache.delete(ksKey);
+        if (currentAudio === audio) onMiss();
+      };
+      audio.addEventListener("error", onErr, { once: true });
+      currentAudio = audio;
+      audio.currentTime = 0;
+      const p = audio.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => onErr());
+      }
+    } catch {
+      onMiss();
+    }
+  };
 
-  try {
-    let audio = audioCache.get(ksKey);
-    if (!audio) {
-      audio = new Audio(buildKeysekiAudioUrl(clean, accent));
-      audio.preload = "auto";
-      audioCache.set(ksKey, audio);
-    }
-    const onErr = () => {
-      missingCdnKeys.add(ksKey);
-      audioCache.delete(ksKey);
-      if (currentAudio === audio) playYoudaoFallback();
-    };
-    audio.addEventListener("error", onErr, { once: true });
-    currentAudio = audio;
-    audio.currentTime = 0;
-    const p = audio.play();
-    if (p && typeof p.catch === "function") {
-      p.catch(() => onErr());
-    }
-  } catch {
-    playYoudaoFallback();
+  if (customSlug) {
+    // 1. Try custom homograph slug first (e.g. read_past.mp3, wind_v.mp3, wound_past.mp3)
+    // 2. If not uploaded yet, fall back to fallbackText on CDN (e.g. red.mp3 for read_past) -> Youdao -> TTS
+    playCdnBySlug(customSlug, true, () => playCdnBySlug(speakWord, false, playYoudaoFallback));
+  } else {
+    playCdnBySlug(speakWord, false, playYoudaoFallback);
   }
 }
 
@@ -385,6 +405,27 @@ export function createPracticeController({ getDataVersion, onClose }) {
     return queue[qIdx]?.rec?.word || "";
   }
 
+  function getAudioSpecForStep(rec, stepObj) {
+    if (!rec) return { text: "", opts: {} };
+    if (!isIrrMode() || !stepObj) return { text: rec.word, opts: {} };
+    const dictEntry = dictData[rec.word.toLowerCase()] || {};
+    const formObj = dictEntry.forms?.[stepObj.key];
+    const tl = (stepObj.target || "").toLowerCase();
+    const audioSlug = formObj?.audioMap?.[tl] || formObj?.audio || "";
+    const fallbackText = formObj?.audioFallback || stepObj.target;
+    return {
+      text: stepObj.target,
+      opts: audioSlug ? { audioSlug, fallbackText } : {},
+    };
+  }
+
+  function speakActiveTarget() {
+    const item = queue[qIdx];
+    if (!item) return;
+    const spec = getAudioSpecForStep(item.rec, irrSteps[irrStepIdx]);
+    if (spec.text) speakText(spec.text, prefs.accent, spec.opts);
+  }
+
   function stageLabel(stage) {
     const en = isEn();
     if (isIrrMode()) {
@@ -457,18 +498,27 @@ export function createPracticeController({ getDataVersion, onClose }) {
     }
 
     renderStage();
-    const activeTarget = getActiveTargetWord();
-    if (autoSpeak && activeTarget) {
-      speakText(activeTarget, prefs.accent);
+    if (autoSpeak) {
+      speakActiveTarget();
     }
 
     // Preload next form or next word audio
     if (isIrrMode()) {
-      irrSteps.slice(irrStepIdx + 1).forEach((st) => preloadWordAudio(st.target, prefs.accent));
+      irrSteps.slice(irrStepIdx + 1).forEach((st) => {
+        const spec = getAudioSpecForStep(item.rec, st);
+        preloadWordAudio(spec.text, prefs.accent, spec.opts);
+      });
     }
     const nextItem = queue[qIdx + 1];
     if (nextItem) {
-      preloadWordAudio(nextItem.rec.word, prefs.accent);
+      if (isIrrMode()) {
+        const nextSteps = buildIrrSteps(nextItem.rec, prefs.accent);
+        const firstIdx = (stage !== "L1" && nextSteps.length > 1) ? 1 : 0;
+        const spec = getAudioSpecForStep(nextItem.rec, nextSteps[firstIdx]);
+        preloadWordAudio(spec.text, prefs.accent, spec.opts);
+      } else {
+        preloadWordAudio(nextItem.rec.word, prefs.accent);
+      }
     }
   }
 
@@ -658,9 +708,23 @@ export function createPracticeController({ getDataVersion, onClose }) {
       wordEl.replaceChildren(renderLetterChars(word, cursor, currentHidden, false, false));
     }
 
-    // Phonetic + Speak + Context-aware Peek
-    const ipa = (prefs.accent === "uk" ? (activeSense.uk || dictEntry.uk) : (activeSense.us || dictEntry.us))
-      || dictEntry.us || dictEntry.uk || "";
+    // Phonetic + Speak + Context-aware Peek (dynamically switches per tense/variant in Irregular mode!)
+    let ipa = "";
+    if (irrMode && irrSteps[irrStepIdx] && dictEntry.forms) {
+      const curStep = irrSteps[irrStepIdx];
+      const fObj = dictEntry.forms[curStep.key];
+      const tl = (curStep.target || "").toLowerCase();
+      const varIpa = fObj?.ipa?.[tl];
+      if (varIpa) {
+        ipa = (prefs.accent === "uk" ? (varIpa.uk || varIpa.us) : (varIpa.us || varIpa.uk)) || "";
+      } else if (fObj) {
+        ipa = (prefs.accent === "uk" ? (fObj.uk || fObj.us) : (fObj.us || fObj.uk)) || "";
+      }
+    }
+    if (!ipa) {
+      ipa = (prefs.accent === "uk" ? (activeSense.uk || dictEntry.uk) : (activeSense.us || dictEntry.us))
+        || dictEntry.us || dictEntry.uk || "";
+    }
     $("pracPhonetic").textContent = ipa;
     $("pracSpeakBtn").title = en ? "Replay audio (Ctrl / ')" : "重播发音 (Ctrl / ')";
 
@@ -947,8 +1011,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
     }
 
     if (e.key === "'" || (e.key === "Control" && !e.shiftKey && !e.altKey && !e.metaKey)) {
-      const target = getActiveTargetWord();
-      if (target) speakText(target, prefs.accent);
+      speakActiveTarget();
       if (e.key === "'") e.preventDefault();
       return;
     }
@@ -1008,7 +1071,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
           previewTenseKey = "";
           currentHidden = buildHiddenSet(irrSteps[irrStepIdx].target, passes[passIdx]);
           renderStage();
-          speakText(irrSteps[irrStepIdx].target, prefs.accent);
+          speakActiveTarget();
           return;
         }
 
@@ -1051,8 +1114,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
   $("pracExitBtn").onclick = close;
   $("pracBackDoneBtn").onclick = close;
   $("pracSpeakBtn").onclick = () => {
-    const target = getActiveTargetWord();
-    if (target) speakText(target, prefs.accent);
+    speakActiveTarget();
   };
   $("pracPeekBtn").onclick = triggerPeek;
   $("pracEnToggleBtn").onclick = () => {
@@ -1096,8 +1158,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
         currentHidden = buildHiddenSet(irrSteps[irrStepIdx].target, passes[passIdx]);
       }
       renderStage();
-      const target = getActiveTargetWord();
-      if (target) speakText(target, prefs.accent);
+      speakActiveTarget();
     };
   });
 
