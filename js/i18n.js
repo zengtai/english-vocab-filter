@@ -200,12 +200,14 @@ const DECK_EN_OVERRIDES = {
     name: "English Irregular Verbs (AAA–ABC)",
     shortName: "Irregular Verbs",
     badge: "Grammar",
-    description: "201 essential & advanced irregular verbs grouped by pattern AAA (30) / ABB (88) / ABA (4) / ABC (79), cross-tagged by deck with multi-form US/UK/All export.",
+    description: "201 essential & advanced irregular verbs grouped by pattern AAA (29) / ABB (88) / ABA (4) / AAB (1) / ABC (74) / Modal (5), cross-tagged by deck with multi-form US/UK/All export.",
     levels: {
       AAA: "AAA (all 3 same)",
       ABB: "ABB (past = pp)",
       ABA: "ABA (base = pp)",
+      AAB: "AAB (base = past)",
       ABC: "ABC (all 3 diff)",
+      Modal: "Modal (no P.P.)",
     },
   },
 };

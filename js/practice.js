@@ -7,8 +7,8 @@
  * - Balanced group partitioning, full keyboard summary shortcuts, KeySeki CDN audio
  */
 
-import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.2";
-import { isEn } from "./i18n.js?v=2.5.2";
+import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.3";
+import { isEn } from "./i18n.js?v=2.5.3";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
 const AUDIO_CDN_BASE = "https://audio.keyseki.com/v3";
@@ -838,7 +838,11 @@ export function createPracticeController({ getDataVersion, onClose }) {
       const showCue = stage === "L1" || peeking;
       if (irrMode && showCue) {
         irrCue.hidden = false;
-        irrCue.textContent = en ? `Pattern ${rec.irr_pattern}` : `${rec.irr_pattern} 变形规律`;
+        if (rec.irr_pattern === "Modal") {
+          irrCue.textContent = en ? "Modal verb (no P.P.)" : "情态动词（无过去分词）";
+        } else {
+          irrCue.textContent = en ? `Pattern ${rec.irr_pattern}` : `${rec.irr_pattern} 变形规律`;
+        }
       } else if (!irrMode && rec.is_irregular && rec.irr_past && showCue) {
         irrCue.hidden = false;
         irrCue.textContent = `${rec.irr_pattern}: ${rec.word} → ${rec.irr_past} → ${rec.irr_pp}`;

@@ -213,14 +213,16 @@
 > **构建脚本**：`pipeline/build_irregular_deck.py`  
 > **最终产物**：`vocab/irregular_verbs.json`（201 词）、`data/irregular_verbs_all.txt`（201 行三态对照）
 
-### 7.1 四大教学规律分型与跨词库覆盖
+### 7.1 变形规律分型与跨词库覆盖
 
 | 变形规律 | 词数 | 代表例词 | 跨词库收录情况（严格动词词性门禁） |
 | :--- | :---: | :--- | :--- |
-| **AAA（三形同）** | **30** | `cut`, `put`, `cost`, `set` | 2022 新课标 **108 词** · CET-4/6 **179 词** · Oxford 5000 **152 词** · CEFR-J **163 词** |
+| **AAA（三形同）** | **29** | `cut`, `put`, `cost`, `set` | 2022 新课标 **108 词** · CET-4/6 **179 词** · Oxford 5000 **152 词** · CEFR-J **163 词** |
 | **ABB（后两同）** | **88** | `buy`, `bring`, `keep`, `make` | 已剔除各词库中非动词同形词误标（如五月 `May`、春天 `spring`、潮湿 `wet`） |
 | **ABA（首尾同）** | **4** | `become`, `come`, `overcome`, `run` | — |
-| **ABC（三形异）** | **79** | `be`, `go`, `write`, `speak` | — |
+| **AAB（前两同）** | **1** | `beat` (`beat / beat / beaten`) | 现代英语常用词中唯一的 AAB 形态 |
+| **ABC（三形异）** | **74** | `be`, `go`, `write`, `speak` | — |
+| **情态动词（无分词）** | **5** | `can`, `may`, `must`, `shall`, `will` | 仅含原形与过去式两态，单独归类避免混入三态分类 |
 
 ### 7.2 25 个双形态动词的英美 / 常用形分类规则
 

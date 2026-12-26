@@ -219,9 +219,11 @@ def classify_pattern(base: str, past: str, pp: str) -> str:
     p1 = past.split("/")[0].strip().lower()
     p2 = pp.split("/")[0].strip().lower()
     if p2 == "—":
-        return "AAA" if b == p1 else "ABC"
+        return "Modal"
     if b == p1 and p1 == p2:
         return "AAA"
+    if b == p1 and p1 != p2:
+        return "AAB"
     if b != p1 and p1 == p2:
         return "ABB"
     if b == p2 and b != p1:

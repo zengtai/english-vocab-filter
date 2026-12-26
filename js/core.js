@@ -139,7 +139,7 @@ export function createDefaultFilter() {
     phrase: "ALL",      // ALL | WORD_ONLY | PHRASE_ONLY
     symbol: "keep",     // keep | only | exclude | strip
     spelling: "ALL",    // ALL | ONLY_US | ONLY_UK | US_UK | US_UK_SPELLING | US_UK_GRAMMAR | US_UK_SEMANTIC | US_UK_STYLE | NORMAL
-    irregular: [],      // string[] subset of ["AAA", "ABB", "ABA", "ABC"]
+    irregular: [],      // string[] subset of ["AAA", "ABB", "ABA", "AAB", "ABC", "Modal"]
     inDecks: [],        // string[] deck ids for irregular_verbs deck cross-filtering
     keyword: "",        // string
     regexMode: false,   // boolean: false = literal match, true = RegExp
@@ -650,7 +650,7 @@ export function encodeShareParams(deckId, filter, sample, format, deckVersion = 
 const VALID_FREQ = new Set(["ALL", "PRACTICAL", "core", "common", "medium", "rare"]);
 const VALID_SYM = new Set(["keep", "only", "exclude", "strip"]);
 const VALID_SP = new Set(["ALL", "ONLY_US", "ONLY_UK", "US_UK", "US_UK_SPELLING", "US_UK_GRAMMAR", "US_UK_SEMANTIC", "US_UK_STYLE", "NORMAL"]);
-const VALID_IRR = new Set(["AAA", "ABB", "ABA", "ABC"]);
+const VALID_IRR = new Set(["AAA", "ABB", "ABA", "AAB", "ABC", "Modal"]);
 const VALID_IRR_PART = new Set(["base", "past", "pp"]);
 const VALID_IRR_STYLE = new Set(["expand", "table"]);
 const VALID_IRR_VAR = new Set(["us", "uk", "all"]);

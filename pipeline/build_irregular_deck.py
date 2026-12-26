@@ -81,7 +81,7 @@ def update_manifest(total_count: int, pat_counts: Counter, core_count: int):
         "source": "综合 2022 义务教育新课标、CET-4/6、Oxford 5000 与 CEFR-J 常用不规则动词",
         "description": (
             f"收录 {total_count} 个高频与进阶不规则动词，按 AAA ({pat_counts['AAA']}) / ABB ({pat_counts['ABB']}) / "
-            f"ABA ({pat_counts['ABA']}) / ABC ({pat_counts['ABC']}) 四大变形规律分级；"
+            f"ABA ({pat_counts['ABA']}) / AAB ({pat_counts['AAB']}) / ABC ({pat_counts['ABC']}) / 情态动词 ({pat_counts['Modal']}) 变形规律分级；"
             f"逐词标注在 2022 新课标（核心 {core_count} 词）、CET-4/6、Oxford 与 CEFR-J 中的收录情况，"
             "并在「复制预览」中提供原形 / 三态对照 / 展开全形态 3 种导出。"
         ),
@@ -91,7 +91,9 @@ def update_manifest(total_count: int, pat_counts: Counter, core_count: int):
             {"value": "AAA", "label": "AAA（三形同）"},
             {"value": "ABB", "label": "ABB（后两同）"},
             {"value": "ABA", "label": "ABA（首尾同）"},
+            {"value": "AAB", "label": "AAB（前两同）"},
             {"value": "ABC", "label": "ABC（三形异）"},
+            {"value": "Modal", "label": "情态动词（无分词）"},
         ],
     }
     decks.append(irr_entry)

@@ -1,6 +1,6 @@
 # English Vocab Filter（英语词库多维筛选器）— 项目工程文档
 
-> **文档状态：** 线上发布定稿（`v2.5.1`）  
+> **文档状态：** 线上发布定稿（`v2.5.3`）  
 > **项目仓库：** https://github.com/zengtai/english-vocab-filter  
 > **线上地址（GitHub Pages）：** https://zengtai.github.io/english-vocab-filter/  
 > **全量数据审计报告（单一权威数据源）：** [DATA_AUDIT_REPORT.md](./DATA_AUDIT_REPORT.md)  
@@ -13,7 +13,7 @@
 >   - `vocab/oxford5000_us.json`：American Oxford 3000 & 5000 美式 AmE（**4,952** 词：CEFR `A1–C1`）
 >   - `vocab/cefr_j.json`：CEFR-J Wordlist Ver1.6（**7,027** 词：CEFR `A1–B2`）
 > - **语法专题词库**
->   - `vocab/irregular_verbs.json`：英语不规则动词专项（**201** 词：`AAA` 30 / `ABB` 88 / `ABA` 4 / `ABC` 79）
+>   - `vocab/irregular_verbs.json`：英语不规则动词专项（**201** 词：`AAA` 29 / `ABB` 88 / `ABA` 4 / `AAB` 1 / `ABC` 74 / `情态动词` 5）
 
 ---
 
