@@ -1079,6 +1079,23 @@ details:not([open]) > summary .chevron {
   justify-content: center;
 }
 
+.alpha-btn.is-empty,
+.alpha-btn:disabled {
+  opacity: 0.34;
+  cursor: not-allowed;
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.alpha-btn.is-empty:hover,
+.alpha-btn:disabled:hover {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--muted);
+}
+
 .topic-search-input {
   min-height: 32px;
   font-size: 0.75rem;

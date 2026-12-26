@@ -335,6 +335,7 @@ const alphaBar = document.getElementById("alphaBar");
   btn.setAttribute("aria-pressed", "false");
   btn.textContent = ch;
   btn.onclick = () => {
+    if (btn.disabled) return;
     if (state.filter.letters.includes(ch)) state.filter.letters = state.filter.letters.filter((x) => x !== ch);
     else state.filter.letters = [...state.filter.letters, ch].sort();
     markPresetCustomized();
@@ -572,9 +573,15 @@ function populateTopics(filterQuery = "") {
 }
 
 function syncControlsFromState() {
+  const availLetters = state.library.availableLetters;
+  const emptyLetterTip = isEn() ? "No words starting with this letter in this deck" : "当前词库无此首字母词条";
   document.querySelectorAll("#alphaBar .alpha-btn").forEach((btn) => {
     const ch = btn.dataset.letter;
-    const on = ch === "ALL" ? state.filter.letters.length === 0 : state.filter.letters.includes(ch);
+    const available = !availLetters || ch === "ALL" || availLetters.has(ch);
+    const on = available && (ch === "ALL" ? state.filter.letters.length === 0 : state.filter.letters.includes(ch));
+    btn.disabled = !available;
+    btn.classList.toggle("is-empty", !available);
+    btn.title = available ? "" : emptyLetterTip;
     btn.classList.toggle("active", on);
     btn.setAttribute("aria-pressed", on ? "true" : "false");
   });
@@ -1842,8 +1849,8 @@ function updateHeaderMeta(rawDeckMeta) {
   const brandVerEl = document.getElementById("brandVersionTag");
   if (brandVerEl) brandVerEl.textContent = APP_VERSION;
   document.getElementById("footerSourceText").textContent = isEn()
-    ? `English Vocab Filter ${APP_VERSION} · Source: ${deckMeta?.source || deckMeta?.name || "Custom"}`
-    : `English Vocab Filter ${APP_VERSION} · 数据来源：${deckMeta?.source || deckMeta?.name || "自定义"} · 仅供学习与教学参考`;
+    ? `Source: ${deckMeta?.source || deckMeta?.name || "Custom"} · For study & teaching reference`
+    : `数据来源：${deckMeta?.source || deckMeta?.name || "自定义"} · 仅供学习与教学参考`;
 }
 
 function mountDeckData(rawData, deckMeta, isInitial = false) {
@@ -1858,6 +1865,14 @@ function mountDeckData(rawData, deckMeta, isInitial = false) {
   state.library.meta = deckMeta;
   state.library.id = deckMeta.id;
   state.library.records = rawData.map((item, i) => normalizeWordRecord(item, i)).filter((w) => w.word);
+  state.library.availableLetters = new Set(
+    state.library.records
+      .map((w) => (w.word || "").trim().charAt(0).toUpperCase())
+      .filter((ch) => ch >= "A" && ch <= "Z")
+  );
+  if (Array.isArray(state.filter.letters) && state.filter.letters.length) {
+    state.filter.letters = state.filter.letters.filter((ch) => state.library.availableLetters.has(ch));
+  }
   state.library.status = "ready";
 
   const isIrrDeck = Boolean(deckMeta.isIrregularDeck);
