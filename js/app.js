@@ -940,6 +940,8 @@ function renderExportControls() {
   if (copyLbl) {
     copyLbl.textContent = canExport ? `${t("copyBtn")} (${state.derived.ordered.length.toLocaleString()})` : t("copyBtn");
   }
+  const exportMenuBtn = document.getElementById("exportMenuBtn");
+  if (exportMenuBtn) exportMenuBtn.disabled = !canExport;
   document.getElementById("downloadBtn").disabled = !canExport;
   const csvBtn = document.getElementById("downloadCsvBtn");
   if (csvBtn) csvBtn.disabled = !canExport;
@@ -2453,9 +2455,42 @@ function handleDownloadCsv() {
 
 document.getElementById("copyBtn").onclick = handleCopy;
 document.getElementById("mobileCopyBtn").onclick = handleCopy;
-document.getElementById("downloadBtn").onclick = handleDownload;
+const exportMenuBtnEl = document.getElementById("exportMenuBtn");
+const exportMenuEl = document.getElementById("exportMenu");
+const exportMenuWrapEl = document.getElementById("exportMenuWrap");
+function closeExportMenu() {
+  if (!exportMenuEl || !exportMenuBtnEl) return;
+  exportMenuEl.hidden = true;
+  exportMenuBtnEl.setAttribute("aria-expanded", "false");
+}
+if (exportMenuBtnEl && exportMenuEl) {
+  exportMenuBtnEl.onclick = (e) => {
+    e.stopPropagation();
+    const opening = exportMenuEl.hidden;
+    exportMenuEl.hidden = !opening;
+    exportMenuBtnEl.setAttribute("aria-expanded", opening ? "true" : "false");
+  };
+  document.addEventListener("click", (e) => {
+    if (!exportMenuEl.hidden && exportMenuWrapEl && !exportMenuWrapEl.contains(e.target)) {
+      closeExportMenu();
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !exportMenuEl.hidden) closeExportMenu();
+  });
+}
+
+document.getElementById("downloadBtn").onclick = () => {
+  closeExportMenu();
+  handleDownload();
+};
 const downloadCsvBtn = document.getElementById("downloadCsvBtn");
-if (downloadCsvBtn) downloadCsvBtn.onclick = handleDownloadCsv;
+if (downloadCsvBtn) {
+  downloadCsvBtn.onclick = () => {
+    closeExportMenu();
+    handleDownloadCsv();
+  };
+}
 document.getElementById("mobileDownloadBtn").onclick = handleDownload;
 
 // ===== Share Link & Custom Schemes Manager (P2 SAV-02) =====

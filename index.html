@@ -517,21 +517,37 @@
             </div>
 
             <div class="export-ctas">
-              <button type="button" class="btn" id="downloadBtn" disabled title="导出纯文本词表（UTF-8 .txt）">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-                <span data-i18n="downloadTxtBtn">下载 .txt</span>
-              </button>
-              <button type="button" class="btn" id="downloadCsvBtn" disabled title="导出含词性、级别、词频与标注的结构化表格（Excel 兼容 UTF-8 CSV）">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/></svg>
-                <span data-i18n="downloadCsvBtn">导出 .csv</span>
-              </button>
-              <button type="button" class="btn btn-practice" id="startPracticeBtn" disabled title="直接用当前词表进入四阶渐进打字与默写练习（含发音、中英释义、例句与多音词）">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg>
-                <span data-i18n="practiceBtn">打字练习</span>
-              </button>
+              <div class="export-menu-wrap" id="exportMenuWrap">
+                <button type="button" class="btn" id="exportMenuBtn" disabled aria-haspopup="menu" aria-expanded="false" aria-controls="exportMenu">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                  <span data-i18n="exportMenuBtn">导出</span>
+                  <svg class="icon export-caret" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="export-menu" id="exportMenu" role="menu" hidden>
+                  <button type="button" class="export-menu-item" id="downloadBtn" role="menuitem" disabled>
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                    <span class="export-menu-text">
+                      <span class="export-menu-title" data-i18n="downloadTxtBtn">下载 .txt</span>
+                      <span class="export-menu-sub" data-i18n="downloadTxtSub">纯文本词表 (UTF-8)</span>
+                    </span>
+                  </button>
+                  <button type="button" class="export-menu-item" id="downloadCsvBtn" role="menuitem" disabled>
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/></svg>
+                    <span class="export-menu-text">
+                      <span class="export-menu-title" data-i18n="downloadCsvBtn">导出 .csv</span>
+                      <span class="export-menu-sub" data-i18n="downloadCsvSub">Excel 结构化表格</span>
+                    </span>
+                  </button>
+                </div>
+              </div>
               <button type="button" class="btn btn-primary" id="copyBtn" disabled>
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                 <span id="copyBtnLabel" data-i18n="copyBtn">复制词表</span>
+              </button>
+              <span class="export-cta-divider" aria-hidden="true"></span>
+              <button type="button" class="btn btn-practice" id="startPracticeBtn" disabled title="直接用当前词表进入四阶渐进打字与默写练习（含发音、中英释义、例句与多音词）">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg>
+                <span data-i18n="practiceBtn">打字练习</span>
               </button>
             </div>
           </div>
