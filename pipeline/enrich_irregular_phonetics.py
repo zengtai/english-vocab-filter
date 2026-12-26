@@ -289,18 +289,43 @@ HOMOGRAPH_IPA_KEY: dict[tuple[str, str, str], str] = {
 
 
 # Ensure primary sense (senses[0]) in dict_irregular_verbs.json is always the
-# irregular verb meaning (fixing noun/adj-first or archaic ECDICT entries).
+# clean modern irregular verb meaning (fixing noun/adj-first, archaic, or truncated ECDICT/WordNet entries).
 VERB_SENSE_FIXES: dict[str, dict[str, str]] = {
-    "wind": {"pos": "v.", "zh": "缠绕；上发条；蜿蜒", "en": "to wrap around, twist, or turn a key/mechanism"},
-    "tear": {"pos": "v.", "zh": "撕裂；撕破；扯下", "en": "to pull or rip something apart into pieces"},
-    "upset": {"pos": "v.", "zh": "使心烦；打乱；弄翻", "en": "to make someone worried/unhappy, or to disrupt a plan"},
-    "can": {"pos": "modal v.", "zh": "能；能够；可以（情态动词）", "en": "used to express ability, possibility, or permission"},
-    "will": {"pos": "modal v.", "zh": "将；会；愿意（情态动词）", "en": "used to express future tense, willingness, or determination"},
-    "lie": {"pos": "v.", "zh": "躺；平放；位于（表「说谎」时为规则动词 lied）", "en": "to be in or move into a flat horizontal position"},
-    "ring": {"pos": "v.", "zh": "响铃；按铃；打电话", "en": "to make a clear resonant sound like a bell, or call by phone"},
-    "bid": {"pos": "v.", "zh": "出价；投标；祝愿", "en": "to offer a price at an auction or submit a tender"},
-    "stick": {"pos": "v.", "zh": "粘贴；卡住；坚持", "en": "to attach with glue/adhesion, or remain fixed in place"},
+    "babysit": {"pos": "v.", "zh": "临时照看（小孩）", "en": "to take care of children while their parents are away"},
     "bear": {"pos": "v.", "zh": "承受；承担；忍受（注：被动 be born 表「出生」）", "en": "to carry, support, or endure something difficult"},
+    "bid": {"pos": "v.", "zh": "出价；投标；祝愿", "en": "to offer a price at an auction or submit a tender"},
+    "break": {"pos": "v.", "zh": "打破；弄坏；中断", "en": "to separate into pieces, crack, or stop working"},
+    "breed": {"pos": "v.", "zh": "饲养；培育；繁殖", "en": "to keep animals to produce young, or to reproduce"},
+    "can": {"pos": "modal v.", "zh": "能；能够；可以（情态动词）", "en": "used to express ability, possibility, or permission"},
+    "catch": {"pos": "v.", "zh": "抓住；赶上；染上（感冒）", "en": "to grab something moving, board transport in time, or get an illness"},
+    "deal": {"pos": "v.", "zh": "处理；应付；做生意", "en": "to handle a situation or problem, or do business"},
+    "do": {"pos": "v.", "zh": "做；干；完成", "en": "to perform an action, task, or activity"},
+    "draw": {"pos": "v.", "zh": "画；拉；吸引", "en": "to make a picture with a pen or pencil, or to pull/attract"},
+    "dwell": {"pos": "v.", "zh": "居住；老是想着（dwell on）", "en": "to live in a place, or focus on a thought for too long"},
+    "hold": {"pos": "v.", "zh": "握住；拿住；举办", "en": "to grasp or support in your hands, or organize an event"},
+    "keep": {"pos": "v.", "zh": "保持；保存；保留", "en": "to continue to have, retain, or remain in a certain state"},
+    "lend": {"pos": "v.", "zh": "借出；借给", "en": "to give someone something temporarily expecting it back"},
+    "lie": {"pos": "v.", "zh": "躺；平放；位于（表「说谎」时为规则动词 lied）", "en": "to be in or move into a flat horizontal position"},
+    "make": {"pos": "v.", "zh": "制作；做；使成为", "en": "to create, build, prepare, or cause something"},
+    "may": {"pos": "modal v.", "zh": "可能；可以（情态动词）", "en": "used to express possibility or ask/give permission"},
+    "mow": {"pos": "v.", "zh": "修剪（草坪）；割草", "en": "to cut grass using a lawn mower or blade"},
+    "must": {"pos": "modal v.", "zh": "必须；一定（情态动词）", "en": "used to express necessity, strong obligation, or certainty"},
+    "oversee": {"pos": "v.", "zh": "监督；监管；统筹管理", "en": "to watch over and direct work or operations"},
+    "read": {"pos": "v.", "zh": "阅读；朗读（原形 /riːd/，过去式与分词 /red/）", "en": "to look at and understand written words"},
+    "retell": {"pos": "v.", "zh": "重述；再讲一遍", "en": "to tell a story again, often in a different way"},
+    "ring": {"pos": "v.", "zh": "响铃；按铃；打电话", "en": "to make a clear resonant sound like a bell, or call by phone"},
+    "shall": {"pos": "modal v.", "zh": "将要；……好吗（情态动词）", "en": "used to make a suggestion, offer, or express future intent"},
+    "stick": {"pos": "v.", "zh": "粘贴；卡住；坚持", "en": "to attach with glue/adhesion, or remain fixed in place"},
+    "stink": {"pos": "v.", "zh": "发臭；散发难闻气味", "en": "to have a very strong, unpleasant smell"},
+    "take": {"pos": "v.", "zh": "拿；带；乘坐；花费", "en": "to carry, bring, grab, or use transport/time"},
+    "tear": {"pos": "v.", "zh": "撕裂；撕破；扯下", "en": "to pull or rip something apart into pieces"},
+    "tread": {"pos": "v.", "zh": "踩；踏；小心行走", "en": "to walk or step on something"},
+    "unwind": {"pos": "v.", "zh": "放松；解开；展开", "en": "to relax after stress, or uncoil something wound up"},
+    "uphold": {"pos": "v.", "zh": "维护；维持（裁决/原则）；坚持", "en": "to support, maintain, or confirm a principle or ruling"},
+    "upset": {"pos": "v.", "zh": "使心烦；打乱；弄翻", "en": "to make someone worried/unhappy, or to disrupt a plan"},
+    "will": {"pos": "modal v.", "zh": "将；会；愿意（情态动词）", "en": "used to express future tense, willingness, or determination"},
+    "wind": {"pos": "v.", "zh": "缠绕；上发条；蜿蜒", "en": "to wrap around, twist, or turn a key/mechanism"},
+    "withhold": {"pos": "v.", "zh": "隐瞒；扣留；拒不提供", "en": "to hold back or refuse to give information or something"},
 }
 
 
