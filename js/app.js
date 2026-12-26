@@ -24,8 +24,9 @@ import {
   selectExportSlice,
   serializeWords,
   validateInputs,
-} from "./core.js?v=2.3.23";
-import { initThemeSwitcher } from "./themes.js?v=2.3.23";
+} from "./core.js?v=2.3.26";
+import { initThemeSwitcher } from "./themes.js?v=2.3.26";
+import { createPracticeController } from "./practice.js?v=2.3.26";
 import {
   applyStaticI18n,
   getDefaultDeckId,
@@ -39,11 +40,11 @@ import {
   tAffixLabel,
   tDeckMeta,
   tTopic,
-} from "./i18n.js?v=2.3.25";
+} from "./i18n.js?v=2.3.26";
 
 const GITHUB_REPO_URL = "https://github.com/zengtai/english-vocab-filter";
-const APP_VERSION = "v2.3.2";
-const DATA_VERSION = "2.3.11";
+const APP_VERSION = "v2.4.0";
+const DATA_VERSION = "2.4.0";
 const STORAGE_KEY = "evf_state_v2";
 const SCHEMES_KEY = "evf_schemes_v2";
 const SECTIONS_KEY = "evf_sections_v2";
@@ -248,6 +249,7 @@ const MOON_PATHS = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
 const SUN_PATHS = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>';
 
 let themeSwitcherCtrl = null;
+let practiceCtrl = null;
 
 function applyTheme(theme) {
   state.ui.theme = theme === "dark" ? "dark" : "light";
@@ -934,6 +936,8 @@ function renderExportControls() {
   document.getElementById("downloadBtn").disabled = !canExport;
   const csvBtn = document.getElementById("downloadCsvBtn");
   if (csvBtn) csvBtn.disabled = !canExport;
+  const pracBtn = document.getElementById("startPracticeBtn");
+  if (pracBtn) pracBtn.disabled = !canExport;
   document.getElementById("mobileCopyBtn").disabled = !canExport;
   document.getElementById("mobileDownloadBtn").disabled = !canExport;
   document.getElementById("shuffleBtn").disabled = !canExport;
@@ -2263,6 +2267,7 @@ document.getElementById("previewContent").addEventListener("click", async (e) =>
 });
 
 document.addEventListener("keydown", (e) => {
+  if (document.body.classList.contains("is-practicing")) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (document.querySelector("dialog[open]")) return;
   const tag = (document.activeElement?.tagName || "").toLowerCase();
@@ -3063,6 +3068,17 @@ async function initApp() {
       }
     },
   });
+  practiceCtrl = createPracticeController({
+    getDataVersion: () => DATA_VERSION,
+  });
+  const startPracticeBtn = document.getElementById("startPracticeBtn");
+  if (startPracticeBtn) {
+    startPracticeBtn.onclick = () => {
+      if (state.derived.ordered.length && practiceCtrl) {
+        practiceCtrl.open(state.derived.ordered, tDeckMeta(state.library.meta));
+      }
+    };
+  }
   applyFontScale(saved.ui.fontScale);
   state.ui.previewMode = saved.ui.previewMode;
 
@@ -3127,6 +3143,7 @@ function applyLanguage(lang) {
   syncLangSegUI();
   applyTheme(state.ui.theme);
   if (themeSwitcherCtrl && themeSwitcherCtrl.refresh) themeSwitcherCtrl.refresh();
+  if (practiceCtrl && practiceCtrl.refreshLang) practiceCtrl.refreshLang();
   renderAffixTabs();
   renderAffixTabPanels();
   renderTypingDrills();

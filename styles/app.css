@@ -3052,3 +3052,451 @@ dialog.app-dialog[open] {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ===== Phase 1 Immersive Typing & Scaffolded Recall Mode ===== */
+body.is-practicing {
+  overflow: hidden;
+}
+
+.btn-practice {
+  color: var(--accent);
+  background: var(--accent-dim);
+  border-color: var(--accent-border);
+  font-weight: 500;
+}
+
+.btn-practice:hover:not(:disabled) {
+  background: var(--active-pill);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.practice-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  animation: evf-pop-in 0.18s var(--ease-out);
+}
+
+.practice-overlay[hidden] {
+  display: none;
+}
+
+.prac-topbar {
+  height: 52px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.prac-top-left,
+.prac-top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.prac-stage-badge {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-dim);
+  border: 1px solid var(--accent-border);
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.prac-progress-track {
+  height: 3px;
+  background: var(--panel-subtle);
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.prac-progress-fill {
+  height: 100%;
+  width: 0;
+  background: var(--primary);
+  transition: width 0.25s var(--ease-out);
+}
+
+.prac-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px 36px;
+}
+
+.prac-stage-wrap {
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.prac-counter {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.prac-word-slots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  min-height: 76px;
+  align-items: center;
+  padding: 8px 12px;
+}
+
+.prac-loading {
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+
+.prac-char {
+  font-family: var(--font-mono);
+  font-size: clamp(2rem, 4.5vw, 3.25rem);
+  font-weight: 600;
+  line-height: 1.15;
+  min-width: 0.68em;
+  text-align: center;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+  padding: 0 2px 4px;
+  transition: color 0.1s ease, border-color 0.1s ease, transform 0.1s ease;
+}
+
+.prac-char.is-space {
+  min-width: 0.55em;
+  opacity: 0.35;
+}
+
+.prac-char.is-done {
+  color: var(--text);
+  border-bottom-color: var(--success-text);
+}
+
+.prac-char.is-active {
+  color: var(--accent);
+  border-bottom-color: var(--primary);
+}
+
+.prac-char.is-masked {
+  color: var(--border-strong);
+  border-bottom-color: var(--border-strong);
+}
+
+.prac-char.is-active.is-masked {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+.prac-char.is-wrong {
+  color: var(--danger-text) !important;
+  border-bottom-color: var(--danger-text) !important;
+  animation: prac-shake 0.24s ease;
+}
+
+@keyframes prac-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+.prac-phonetic-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.prac-phonetic {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+
+.prac-icon-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel-subtle);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.prac-icon-pill:hover {
+  background: var(--accent-dim);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.prac-icon-pill .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.prac-def-card {
+  width: 100%;
+  background: var(--panel-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-sm);
+}
+
+.prac-def-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prac-zh-def {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.prac-en-toggle {
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+}
+
+.prac-en-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.prac-en-def-row {
+  font-size: 0.875rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.prac-sense-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.prac-sense-lbl {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.prac-sense-pill {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.prac-sense-pill.active {
+  background: var(--active-pill);
+  border-color: var(--active-pill-border);
+  color: var(--active-pill-text);
+  font-weight: 500;
+}
+
+.prac-het-contrast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  padding: 6px 10px;
+  border-radius: var(--radius-ctl);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.prac-het-contrast code {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+.prac-example-box {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.prac-example-en {
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.prac-example-zh {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.prac-ex-mark {
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-weight: 600;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.prac-cloze {
+  display: inline-block;
+  font-family: var(--font-mono);
+  color: var(--primary);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: 0 3px;
+}
+
+.prac-shortcut-hint {
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.prac-summary-wrap {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  text-align: center;
+}
+
+.prac-sum-title {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.prac-sum-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.prac-sum-card {
+  background: var(--panel-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.prac-sum-val {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.prac-sum-lbl {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.prac-mistakes-box {
+  width: 100%;
+  text-align: left;
+  background: var(--panel-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 12px 14px;
+}
+
+.prac-mistakes-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--danger-text);
+  margin-bottom: 8px;
+}
+
+.prac-mistakes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.prac-mistake-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.85rem;
+}
+
+.prac-mistake-def {
+  flex: 1;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prac-mistake-cnt {
+  font-size: 0.75rem;
+  color: var(--danger-text);
+  font-family: var(--font-mono);
+}
+
+.prac-sum-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .prac-topbar {
+    height: auto;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+  }
+  .prac-sum-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
