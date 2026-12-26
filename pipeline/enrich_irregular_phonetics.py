@@ -30,6 +30,8 @@ FORM_IPA: dict[str, tuple[str, str]] = {
     "lead_base": ("/liːd/", "/liːd/"),
     "sow_base": ("/soʊ/", "/səʊ/"),
     "upset": ("/ʌpˈset/", "/ʌpˈset/"),
+    "was": ("/wɑːz/", "/wɒz/"),
+    "were": ("/wɜːr/", "/wɜː(r)/"),
 
     # --- 220 inflected forms + missing base (babysit) ---
     "arisen": ("/əˈrɪzn/", "/əˈrɪzn/"),
@@ -334,11 +336,19 @@ def main() -> None:
         if b_uk:
             entry["uk"] = b_uk
 
-        tense_variants = {
-            "base": [w],
-            "past": split_variants(rec.get("irr_past", "")),
-            "pp": split_variants(rec.get("irr_pp", "")),
-        }
+        if wl == "be":
+            tense_variants = {
+                "base": ["be"],
+                "past_sg": ["was"],
+                "past_pl": ["were"],
+                "pp": ["been"],
+            }
+        else:
+            tense_variants = {
+                "base": [w],
+                "past": split_variants(rec.get("irr_past", "")),
+                "pp": split_variants(rec.get("irr_pp", "")),
+            }
 
         for tense, variants in tense_variants.items():
             fobj = entry["forms"].get(tense)

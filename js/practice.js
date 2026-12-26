@@ -7,8 +7,8 @@
  * - Balanced group partitioning, full keyboard summary shortcuts, KeySeki CDN audio
  */
 
-import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.1";
-import { isEn } from "./i18n.js?v=2.5.1";
+import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.2";
+import { isEn } from "./i18n.js?v=2.5.2";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
 const AUDIO_CDN_BASE = "https://audio.keyseki.com/v3";
@@ -330,6 +330,14 @@ function shuffleArray(arr) {
 }
 
 function buildIrrSteps(rec, accent = "us") {
+  if ((rec.word || "").toLowerCase() === "be") {
+    return [
+      { key: "base", target: "be", variants: ["be"], altNote: "" },
+      { key: "past_sg", target: "was", variants: ["was"], altNote: "" },
+      { key: "past_pl", target: "were", variants: ["were"], altNote: "" },
+      { key: "pp", target: "been", variants: ["been"], altNote: "" },
+    ];
+  }
   const resolved = resolveIrrForms(rec, accent);
   const allPast = splitIrrVariants(rec.irr_past);
   const allPp = splitIrrVariants(rec.irr_pp);
@@ -661,8 +669,8 @@ export function createPracticeController({ getDataVersion, onClose }) {
       trackEl.hidden = false;
       const tFrag = document.createDocumentFragment();
       const labels = en
-        ? { base: "Base", past: "Past Simple", pp: "Past Participle" }
-        : { base: "原形", past: "过去式", pp: "过去分词" };
+        ? { base: "Base", past: "Past Simple", past_sg: "Past (sg.)", past_pl: "Past (pl.)", pp: "Past Participle" }
+        : { base: "原形", past: "过去式", past_sg: "过去式·单数", past_pl: "过去式·复数", pp: "过去分词" };
       irrSteps.forEach((st, idx) => {
         const box = document.createElement("div");
         box.className = "prac-irr-box";
@@ -847,11 +855,23 @@ export function createPracticeController({ getDataVersion, onClose }) {
       const formObj = dictEntry.forms[activeKey] || dictEntry.forms.base;
       const activeStepObj = irrSteps.find((s) => s.key === activeKey) || irrSteps[irrStepIdx];
       const tenseBadgeMap = en
-        ? { base: "Base · Present", past: "Past Simple", pp: "Past Participle · Perfect/Passive" }
-        : { base: "原形 · 一般现在", past: "过去式 · 一般过去", pp: "过去分词 · 完成/被动" };
+        ? {
+            base: "Base · Present",
+            past: "Past Simple",
+            past_sg: "Past Simple · Singular (I / he / she / it)",
+            past_pl: "Past Simple · Plural (you / we / they)",
+            pp: "Past Participle · Perfect/Passive",
+          }
+        : {
+            base: "原形 · 一般现在",
+            past: "过去式 · 一般过去",
+            past_sg: "过去式·单数 (I / he / she / it)",
+            past_pl: "过去式·复数 (you / we / they)",
+            pp: "过去分词 · 完成/被动",
+          };
       const tabShortMap = en
-        ? { base: "Base", past: "Past", pp: "P.P." }
-        : { base: "原形", past: "过去", pp: "分词" };
+        ? { base: "Base", past: "Past", past_sg: "was", past_pl: "were", pp: "P.P." }
+        : { base: "原形", past: "过去", past_sg: "过去·单", past_pl: "过去·复", pp: "分词" };
 
       tenseBar.hidden = false;
       $("pracTenseBadge").textContent = tenseBadgeMap[activeKey] || activeKey;
