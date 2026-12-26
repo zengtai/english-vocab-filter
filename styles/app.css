@@ -4,7 +4,7 @@
   color-scheme: light;
   --font-scale: 1;
   --font-sans: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
-  --font-mono: "JetBrains Mono", Consolas, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", monospace;
+  --font-mono: "JetBrains Mono", "JetBrains Mono NL", "JetBrainsMono Nerd Font", "JetBrainsMono NF", "JetBrainsMono", Consolas, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", monospace;
   /* GitHub Primer Light Palette */
   --bg: #FFFFFF;
   --panel: #FFFFFF;
