@@ -329,6 +329,77 @@ function shuffleArray(arr) {
   return copy;
 }
 
+// Bilingual usage distinction notes for the 24 dual-form irregular verbs
+// Keyed by "<base>:<alt_variant>" so switching US/UK accent or typing either variant
+// always explains the other form accurately.
+const IRR_ALT_NOTES = {
+  // 1. US vs UK preference (12 verbs)
+  "burn:burnt": { zh: "英常用", en: "UK pref." },
+  "burn:burned": { zh: "美常用", en: "US pref." },
+  "dive:dove": { zh: "美常用", en: "US pref." },
+  "dive:dived": { zh: "英常用", en: "UK pref." },
+  "dream:dreamt": { zh: "英常用", en: "UK pref." },
+  "dream:dreamed": { zh: "美常用", en: "US pref." },
+  "get:got": { zh: "英常用", en: "UK pref." },
+  "get:gotten": { zh: "美常用", en: "US pref." },
+  "lean:leant": { zh: "英常用", en: "UK pref." },
+  "lean:leaned": { zh: "美常用", en: "US pref." },
+  "leap:leapt": { zh: "英常用", en: "UK pref." },
+  "leap:leaped": { zh: "美常用", en: "US pref." },
+  "learn:learnt": { zh: "英常用", en: "UK pref." },
+  "learn:learned": { zh: "美常用", en: "US pref." },
+  "prove:proved": { zh: "英/动词常用", en: "UK / verb" },
+  "prove:proven": { zh: "美/定语常用", en: "US / adj." },
+  "saw:sawn": { zh: "英/被动定语常用，如 sawn wood", en: "UK / passive & adj." },
+  "saw:sawed": { zh: "美常用", en: "US pref." },
+  "smell:smelt": { zh: "英常用", en: "UK pref." },
+  "smell:smelled": { zh: "美常用", en: "US pref." },
+  "spell:spelt": { zh: "英常用", en: "UK pref." },
+  "spell:spelled": { zh: "美常用", en: "US pref." },
+  "spoil:spoilt": { zh: "英常用", en: "UK pref." },
+  "spoil:spoiled": { zh: "美常用", en: "US pref." },
+
+  // 2. Semantic / grammatical distinction (4 verbs)
+  "bear:borne": { zh: "承担/忍受；born 表出生", en: "carried; born = birth" },
+  "bear:born": { zh: "表出生 (be born)", en: "for birth (be born)" },
+  "clothe:clad": { zh: "文学/复合定语，如 snow-clad", en: "literary / adj." },
+  "clothe:clothed": { zh: "日常穿衣常用", en: "everyday verb" },
+  "light:lighted": { zh: "多作前置定语，如 a lighted candle", en: "attributive adj." },
+  "light:lit": { zh: "日常点燃/照亮常用", en: "everyday verb" },
+  "speed:speeded": { zh: "常用于 speed up / 超速", en: "speed up / speeding" },
+  "speed:sped": { zh: "疾驰/飞速行驶常用", en: "moved fast" },
+
+  // 3. Frequency / adjectival nuance (8 verbs)
+  "dwell:dwelled": { zh: "规则形，美式亦用", en: "regular / US alt." },
+  "dwell:dwelt": { zh: "较常用", en: "more common" },
+  "kneel:kneeled": { zh: "规则形，美式亦用", en: "regular / US alt." },
+  "kneel:knelt": { zh: "较常用", en: "more common" },
+  "knit:knit": { zh: "引申/紧锁常用，如 knit brows", en: "figurative / tight-knit" },
+  "knit:knitted": { zh: "编织衣物常用", en: "for knitting clothes" },
+  "mow:mown": { zh: "多作被动/定语，如 freshly mown", en: "passive / adj." },
+  "mow:mowed": { zh: "完成时动词常用", en: "active verb" },
+  "sew:sewed": { zh: "规则形", en: "regular alt." },
+  "sew:sewn": { zh: "被动/定语常用", en: "passive / adj." },
+  "sow:sowed": { zh: "规则形", en: "regular alt." },
+  "sow:sown": { zh: "被动/定语常用", en: "passive / adj." },
+  "swell:swelled": { zh: "多指数量增长", en: "increased in number" },
+  "swell:swollen": { zh: "肿胀/定语常用", en: "puffed up / adj." },
+  "wet:wetted": { zh: "刻意弄湿/书面", en: "deliberate / formal" },
+  "wet:wet": { zh: "日常最常用", en: "most common" },
+};
+
+function formatIrrAltNote(baseWord, altForms, en) {
+  if (!altForms || !altForms.length) return "";
+  const baseL = (baseWord || "").toLowerCase();
+  const parts = altForms.map((v) => {
+    const info = IRR_ALT_NOTES[`${baseL}:${v.toLowerCase()}`];
+    if (!info) return v;
+    const desc = en ? info.en : info.zh;
+    return en ? `${v} (${desc})` : `${v}（${desc}）`;
+  });
+  return en ? `or ${parts.join(" / ")}` : `另作 ${parts.join(" / ")}`;
+}
+
 function buildIrrSteps(rec, accent = "us") {
   if ((rec.word || "").toLowerCase() === "be") {
     return [
@@ -706,11 +777,15 @@ export function createPracticeController({ getDataVersion, onClose }) {
           hint.className = "prac-irr-alt-note";
           hint.textContent = en ? (st.hintEn || st.hintZh) : (st.hintZh || st.hintEn);
           box.appendChild(hint);
-        } else if (st.altNote && (stage === "L1" || isDone || peeking)) {
-          const alt = document.createElement("span");
-          alt.className = "prac-irr-alt-note";
-          alt.textContent = en ? `or ${st.altNote}` : `另作 ${st.altNote}`;
-          box.appendChild(alt);
+        } else if (st.variants && st.variants.length > 1 && (stage === "L1" || isDone || peeking)) {
+          const others = st.variants.filter((v) => v.toLowerCase() !== (st.target || "").toLowerCase());
+          const noteText = formatIrrAltNote(rec.word, others, en);
+          if (noteText) {
+            const alt = document.createElement("span");
+            alt.className = "prac-irr-alt-note";
+            alt.textContent = noteText;
+            box.appendChild(alt);
+          }
         }
         tFrag.appendChild(box);
       });
