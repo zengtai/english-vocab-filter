@@ -23,6 +23,8 @@ from nltk.corpus import wordnet as wn
 from pipeline.heteronyms import HETERONYMS
 
 ECDICT_DB = Path("/tmp/ecdict/stardict.db")
+TATOEBA_TXT = Path("/tmp/tatoeba/cmn.txt")
+TRAD_CHARS_RE = re.compile(r"[這們為個來說時會國學對開關經過還裡點頭樣發車書東見現無與請讓誰嗎麼體實業萬機問長門間電風馬鳥魚黃黑龍齊]")
 
 WN_POS_MAP = {
     "n.": wn.NOUN,
@@ -301,5 +303,85 @@ def main():
         )
 
 
+def load_tatoeba_index(path: Path = TATOEBA_TXT) -> dict[str, tuple[str, str]]:
+    """Build {word_lower: (en_sentence, zh_sentence)} preferring 6–14 word Simplified Chinese pairs."""
+    if not path.exists():
+        return {}
+    best: dict[str, tuple[float, str, str]] = {}
+    token_re = re.compile(r"[a-zA-Z]+(?:['-][a-zA-Z]+)*")
+
+    with path.open("r", encoding="utf-8") as f:
+        for line in f:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) < 2:
+                continue
+            en, zh = parts[0].strip(), parts[1].strip()
+            if not en or not zh:
+                continue
+            words = en.split()
+            wc = len(words)
+            if wc < 5 or wc > 16:
+                continue
+            # Prefer Simplified Chinese and 7–12 word sentences
+            trad_penalty = len(TRAD_CHARS_RE.findall(zh)) * 6.0
+            len_penalty = abs(wc - 9.5) * 0.6
+            # Penalize sentences with names like "Tom" slightly so examples feel more general
+            tom_penalty = 1.5 if re.search(r"\b(Tom|Mary|Sami|Layla)\b", en) else 0.0
+            score = 20.0 - trad_penalty - len_penalty - tom_penalty
+
+            seen_in_sent = set()
+            for tok in token_re.findall(en):
+                k = tok.lower()
+                if len(k) < 2 or k in seen_in_sent:
+                    continue
+                seen_in_sent.add(k)
+                prev = best.get(k)
+                if not prev or score > prev[0]:
+                    best[k] = (score, en, zh)
+
+    return {k: (v[1], v[2]) for k, v in best.items()}
+
+
+def enrich_existing_dicts_with_tatoeba():
+    tat = load_tatoeba_index()
+    print(f"Loaded Tatoeba index: {len(tat)} unique words")
+    if not tat:
+        print("No Tatoeba file found.")
+        return
+    manifest = json.loads((VOCAB_DIR / "manifest.json").read_text(encoding="utf-8"))
+    for d in manifest.get("decks", []):
+        did = d["id"]
+        fp = VOCAB_DIR / f"dict_{did}.json"
+        if not fp.exists():
+            continue
+        data = json.loads(fp.read_text(encoding="utf-8"))
+        upgraded = 0
+        total_ex = 0
+        total_ex_zh = 0
+        for k, entry in data.items():
+            if entry.get("heteronym"):
+                total_ex += 1
+                total_ex_zh += 1
+                continue
+            pair = tat.get(k)
+            # Also try matching space phrase inside Tatoeba? Only exact single/hyphen word in index
+            if pair and entry.get("senses"):
+                en_s, zh_s = pair
+                entry["senses"][0]["ex"] = en_s
+                entry["senses"][0]["ex_zh"] = zh_s
+                upgraded += 1
+            if any(s.get("ex") for s in entry.get("senses", [])):
+                total_ex += 1
+            if any(s.get("ex_zh") for s in entry.get("senses", [])):
+                total_ex_zh += 1
+        fp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        size_kb = fp.stat().st_size / 1024
+        n = len(data)
+        print(f"  {fp.name}: {n} words ({size_kb:.0f} KB) | Tatoeba={upgraded} ({upgraded*100/n:.1f}%), Total EX={total_ex} ({total_ex*100/n:.1f}%), EX_ZH={total_ex_zh} ({total_ex_zh*100/n:.1f}%)")
+
+
 if __name__ == "__main__":
-    main()
+    if "--enrich-tatoeba" in sys.argv:
+        enrich_existing_dicts_with_tatoeba()
+    else:
+        main()
