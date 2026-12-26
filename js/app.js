@@ -1839,6 +1839,8 @@ function updateHeaderMeta(rawDeckMeta) {
     : `${badgePrefix}${state.library.records.length.toLocaleString()} 词`;
   const mobTag = document.getElementById("mobileDeckTag");
   if (mobTag) mobTag.textContent = shortName;
+  const brandVerEl = document.getElementById("brandVersionTag");
+  if (brandVerEl) brandVerEl.textContent = APP_VERSION;
   document.getElementById("footerSourceText").textContent = isEn()
     ? `English Vocab Filter ${APP_VERSION} · Source: ${deckMeta?.source || deckMeta?.name || "Custom"}`
     : `English Vocab Filter ${APP_VERSION} · 数据来源：${deckMeta?.source || deckMeta?.name || "自定义"} · 仅供学习与教学参考`;
