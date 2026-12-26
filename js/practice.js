@@ -332,9 +332,9 @@ function shuffleArray(arr) {
 function buildIrrSteps(rec, accent = "us") {
   if ((rec.word || "").toLowerCase() === "be") {
     return [
-      { key: "base", target: "be", variants: ["be"], altNote: "" },
-      { key: "past_sg", target: "was", variants: ["was"], altNote: "" },
-      { key: "past_pl", target: "were", variants: ["were"], altNote: "" },
+      { key: "base", target: "be", variants: ["be"], altNote: "", hintZh: "现在时 am/is/are", hintEn: "am / is / are" },
+      { key: "past_sg", target: "was", variants: ["was"], altNote: "", hintZh: "对应 am / is", hintEn: "← am / is" },
+      { key: "past_pl", target: "were", variants: ["were"], altNote: "", hintZh: "对应 are", hintEn: "← are" },
       { key: "pp", target: "been", variants: ["been"], altNote: "" },
     ];
   }
@@ -701,7 +701,12 @@ export function createPracticeController({ getDataVersion, onClose }) {
         }
         box.appendChild(wDiv);
 
-        if (st.altNote && (stage === "L1" || isDone || peeking)) {
+        if (st.hintZh || st.hintEn) {
+          const hint = document.createElement("span");
+          hint.className = "prac-irr-alt-note";
+          hint.textContent = en ? (st.hintEn || st.hintZh) : (st.hintZh || st.hintEn);
+          box.appendChild(hint);
+        } else if (st.altNote && (stage === "L1" || isDone || peeking)) {
           const alt = document.createElement("span");
           alt.className = "prac-irr-alt-note";
           alt.textContent = en ? `or ${st.altNote}` : `另作 ${st.altNote}`;
