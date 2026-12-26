@@ -400,6 +400,21 @@ function formatIrrAltNote(baseWord, altForms, en) {
   return en ? `or ${parts.join(" / ")}` : `另作 ${parts.join(" / ")}`;
 }
 
+function computeDisplayedPattern(steps) {
+  if (!steps || steps.length < 2) return "";
+  if (steps.length === 2) return "Modal";
+  const b = (steps[0].target || "").toLowerCase();
+  // For `be` (4 slots: be / was / were / been), pattern is ABC
+  if (steps.length >= 4) return "ABC";
+  const p = (steps[1].target || "").toLowerCase();
+  const pp = (steps[2].target || "").toLowerCase();
+  if (b === p && p === pp) return "AAA";
+  if (b === p && p !== pp) return "AAB";
+  if (b !== p && p === pp) return "ABB";
+  if (b === pp && b !== p) return "ABA";
+  return "ABC";
+}
+
 function buildIrrSteps(rec, accent = "us") {
   if ((rec.word || "").toLowerCase() === "be") {
     return [
@@ -841,7 +856,15 @@ export function createPracticeController({ getDataVersion, onClose }) {
         if (rec.irr_pattern === "Modal") {
           irrCue.textContent = en ? "Modal verb (no P.P.)" : "情态动词（无过去分词）";
         } else {
-          irrCue.textContent = en ? `Pattern ${rec.irr_pattern}` : `${rec.irr_pattern} 变形规律`;
+          const shownPat = computeDisplayedPattern(irrSteps) || rec.irr_pattern;
+          if (shownPat !== rec.irr_pattern) {
+            const altPatLabel = rec.irr_pattern;
+            irrCue.textContent = en
+              ? `Shown ${shownPat} · Classic irregular: ${altPatLabel}`
+              : `当前 ${shownPat} · 经典不规则形为 ${altPatLabel}`;
+          } else {
+            irrCue.textContent = en ? `Pattern ${shownPat}` : `${shownPat} 变形规律`;
+          }
         }
       } else if (!irrMode && rec.is_irregular && rec.irr_past && showCue) {
         irrCue.hidden = false;

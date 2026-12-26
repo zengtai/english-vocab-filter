@@ -228,4 +228,5 @@
 
 - **语法主语区分（1 词，始终保留）**：`be`（`was / were`）
 - **明确英美高频偏好（12 词）**：9 个 `-t / -ed` 动词（`burn`, `dream`, `kneel`, `lean`, `leap`, `learn`, `smell`, `spell`, `spoil`）+ `get` (`gotten/got`)、`dive` (`dove/dived`)、`prove` (`proven/proved`)
-- **现代主形 vs 书面/语境次形（12 词）**：`bear`, `clothe`, `dwell`, `knit`, `light`, `mow`, `saw`, `sew`, `sow`, `speed`, `swell`, `wet`（在「美式 / 英式」导出模式下自动输出最常用单形，切「全部」保留完整双形态）
+- **现代主形 vs 书面/语境次形（12 词）**：`bear` (`borne/born`), `clothe`, `dwell`, `knit`, `light`, `mow`, `saw`, `sew`, `sow`, `speed`, `swell`, `wet`（在「美式 / 英式」导出模式下自动输出最常用单形，切「全部」保留完整双形态）
+- **跨分型双形态说明（6 词）**：`saw`、`get`、`dive`、`prove`、`mow`、`knit` 在美式/英式或规则/不规则变体下会呈现不同三态结构（例如 `saw` 美式 `sawed/sawed` 为 ABB，英式 `sawed/sawn` 为 ABC；`get` 美式 `got/gotten` 为 ABC，英式 `got/got` 为 ABB）。词库筛选栏固定按**经典不规则主形**归类以保持筛选稳定；打字练习界面则根据当前口音实际展示的三态实时标注（如「当前 ABB · 经典不规则形为 ABC」）。
