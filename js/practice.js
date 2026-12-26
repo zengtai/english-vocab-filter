@@ -1,13 +1,14 @@
 /**
- * English Vocab Filter — Phase 1 Immersive Typing & Scaffolded Recall Engine (v2.4.1)
- * - Balanced group partitioning (no 1-word trailing groups)
- * - Full keyboard navigation in summary (Enter / M / R / Esc)
- * - Top-anchored zero-CLS stage layout
- * - Context-aware peek button (hidden in L1 where word is already visible)
- * - Unified non-overlapping audio playback with consistent TTS voice fallback
+ * English Vocab Filter — Immersive Typing & Scaffolded Recall Engine (v2.5.0)
+ * - Standard mode: L1 Guided Copy -> L2 Progressive Mask -> L4 Dictation
+ * - Irregular Verbs mode: 3-Form Horizontal Track (Base -> Past -> Past Participle)
+ *   with tense-linked bilingual examples, tense signal cue highlighting,
+ *   L2/L4 base-anchor focusing on Past & P.P., and US/UK dual-form tolerant grading
+ * - Balanced group partitioning, full keyboard summary shortcuts, KeySeki CDN audio
  */
 
-import { isEn } from "./i18n.js?v=2.4.9";
+import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.0";
+import { isEn } from "./i18n.js?v=2.5.0";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
 const AUDIO_CDN_BASE = "https://audio.keyseki.com/v3";
@@ -41,10 +42,6 @@ function savePrefs(prefs) {
   } catch {}
 }
 
-/**
- * Partition `words` into balanced groups around `targetSize`
- * so the last group never ends up with 1 lonely word (e.g. 11 -> 6 + 5, 22 -> 8 + 7 + 7).
- */
 function buildBalancedGroups(words, targetSize = 10) {
   const n = words.length;
   if (n === 0) return [];
@@ -105,7 +102,6 @@ function pickPreferredVoice(accent) {
     const targetLang = accent === "uk" ? "en-GB" : "en-US";
     const exact = voices.filter((v) => v.lang && v.lang.toLowerCase() === targetLang.toLowerCase());
     const pool = exact.length ? exact : voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith("en"));
-    // Prefer consistent natural neural/system voices
     const preferredNames = accent === "uk"
       ? ["Google UK English Female", "Google UK English Male", "Daniel", "Serena", "Microsoft Libby", "Microsoft Sonia"]
       : ["Google US English", "Samantha", "Alex", "Microsoft Aria", "Microsoft Jenny", "Microsoft Guy"];
@@ -121,10 +117,7 @@ function pickPreferredVoice(accent) {
 
 function buildKeysekiAudioUrl(text, accent = "us") {
   const locale = accent === "uk" ? "en-GB" : "en-US";
-  const slug = (text || "")
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, "_");
+  const slug = (text || "").trim().toLowerCase().replace(/\s+/g, "_");
   return `${AUDIO_CDN_BASE}/${locale}/${encodeURIComponent(slug)}.mp3`;
 }
 
@@ -148,7 +141,6 @@ export function speakText(text, accent = "us") {
   const clean = (text || "").trim();
   if (!clean) return;
 
-  // Stop any previous audio cleanly to prevent overlapping voices
   if (currentAudio) {
     try {
       currentAudio.pause();
@@ -172,7 +164,6 @@ export function speakText(text, accent = "us") {
     } catch {}
   };
 
-  // Full example sentences (>4 words) go straight to consistent TTS
   if (clean.split(/\s+/).length > 4) {
     fallbackTTS();
     return;
@@ -197,7 +188,6 @@ export function speakText(text, accent = "us") {
     }
   };
 
-  // Primary: unified KeySeki audio CDN (https://audio.keyseki.com/v3/en-US|en-GB/<word>.mp3)
   const ksKey = `ks:${accent}:${clean.toLowerCase()}`;
   if (missingCdnKeys.has(ksKey)) {
     playYoudaoFallback();
@@ -274,22 +264,40 @@ function escapeHtml(s) {
     .replaceAll('"', "&quot;");
 }
 
-function buildExampleHtml(example, targetWord, shouldMask) {
+function buildExampleHtml(example, targetWords, shouldMask, cueText = "") {
   if (!example) return "";
-  const w = (targetWord || "").trim();
-  if (!w) return escapeHtml(example);
-  const esc = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const stem = w.length > 4 && /[ey]$/i.test(w) ? esc.slice(0, -1) : esc;
-  const re = new RegExp(`\\b(${esc}(?:s|es|ed|ing|d)?|${stem}(?:ies|ied|ing|ed|es|er|est))\\b`, "gi");
-  let matched = false;
-  const out = escapeHtml(example).replace(re, (m) => {
-    matched = true;
-    if (shouldMask) {
-      return '<span class="prac-cloze" aria-label="blank">______</span>';
-    }
-    return `<mark class="prac-ex-mark">${m}</mark>`;
+  const targets = (Array.isArray(targetWords) ? targetWords : [targetWords]).filter(Boolean);
+  let html = escapeHtml(example);
+
+  // Highlight tense signal cue first (if it doesn't collide with the target word)
+  const cue = (cueText || "").trim();
+  const cueLower = cue.toLowerCase();
+  const targetsLower = targets.map((t) => t.toLowerCase());
+  if (cue && !targetsLower.includes(cueLower)) {
+    const escCue = escapeHtml(cue).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const cueRe = new RegExp(`\\b(${escCue})\\b`, "i");
+    html = html.replace(cueRe, '<span class="prac-cue-mark">$1</span>');
+  }
+
+  if (!targets.length) return html;
+  const patterns = [];
+  for (const w of targets) {
+    const esc = escapeHtml(w.trim()).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!esc) continue;
+    const stem = w.length > 4 && /[ey]$/i.test(w) ? esc.slice(0, -1) : esc;
+    patterns.push(`${esc}(?:s|es|ed|ing|d)?`, `${stem}(?:ies|ied|ing|ed|es|er|est)`);
+  }
+  if (!patterns.length) return html;
+  const re = new RegExp(`\\b(${patterns.join("|")})\\b`, "gi");
+  // Avoid replacing inside HTML tags
+  return html.replace(/(<[^>]+>)|([^<]+)/g, (m, tag, text) => {
+    if (tag) return tag;
+    return text.replace(re, (wMatch) => (
+      shouldMask
+        ? '<span class="prac-cloze" aria-label="blank">______</span>'
+        : `<mark class="prac-ex-mark">${wMatch}</mark>`
+    ));
   });
-  return matched ? out : escapeHtml(example);
 }
 
 function shuffleArray(arr) {
@@ -299,6 +307,38 @@ function shuffleArray(arr) {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+function buildIrrSteps(rec, accent = "us") {
+  const resolved = resolveIrrForms(rec, accent);
+  const allPast = splitIrrVariants(rec.irr_past);
+  const allPp = splitIrrVariants(rec.irr_pp);
+
+  const pastPrimary = splitIrrVariants(resolved.past)[0] || allPast[0] || "";
+  const ppPrimary = splitIrrVariants(resolved.pp)[0] || allPp[0] || "";
+
+  const steps = [
+    { key: "base", target: rec.word, variants: [rec.word], altNote: "" },
+  ];
+  if (pastPrimary) {
+    const variants = [pastPrimary, ...allPast.filter((v) => v.toLowerCase() !== pastPrimary.toLowerCase())];
+    steps.push({
+      key: "past",
+      target: pastPrimary,
+      variants,
+      altNote: variants.length > 1 ? variants.slice(1).join(" / ") : "",
+    });
+  }
+  if (ppPrimary) {
+    const variants = [ppPrimary, ...allPp.filter((v) => v.toLowerCase() !== ppPrimary.toLowerCase())];
+    steps.push({
+      key: "pp",
+      target: ppPrimary,
+      variants,
+      altNote: variants.length > 1 ? variants.slice(1).join(" / ") : "",
+    });
+  }
+  return steps;
 }
 
 export function createPracticeController({ getDataVersion, onClose }) {
@@ -317,6 +357,9 @@ export function createPracticeController({ getDataVersion, onClose }) {
   let passIdx = 0;
   let queue = [];
   let qIdx = 0;
+  let irrSteps = [];       // Non-empty when practicing irregular_verbs deck
+  let irrStepIdx = 0;      // Active form index in irrSteps (0=base, 1=past, 2=pp)
+  let previewTenseKey = ""; // Optional manual tense example preview override
   let cursor = 0;
   let currentHidden = new Set();
   let peeking = false;
@@ -331,8 +374,24 @@ export function createPracticeController({ getDataVersion, onClose }) {
 
   const $ = (id) => document.getElementById(id);
 
+  function isIrrMode() {
+    return Boolean(deckMeta?.isIrregularDeck);
+  }
+
+  function getActiveTargetWord() {
+    if (isIrrMode() && irrSteps[irrStepIdx]) {
+      return irrSteps[irrStepIdx].target;
+    }
+    return queue[qIdx]?.rec?.word || "";
+  }
+
   function stageLabel(stage) {
     const en = isEn();
+    if (isIrrMode()) {
+      if (stage === "L1") return en ? "L1 · 3-Form Guided" : "L1 · 三态显词连打";
+      if (stage === "L2") return en ? "L2 · Past & P.P. Mask" : "L2 · 后两态遮蔽";
+      return en ? "L4 · Past & P.P. Dictation" : "L4 · 后两态语境默写";
+    }
     if (stage === "L1") return en ? "L1 · Guided Copy" : "L1 · 显词跟打";
     if (stage === "L2") return en ? "L2 · Progressive Mask" : "L2 · 渐进遮蔽";
     return en ? "L4 · Dictation" : "L4 · 听音默写";
@@ -375,6 +434,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
     peeking = false;
     cursor = 0;
     cardHadError = false;
+    previewTenseKey = "";
     const item = queue[qIdx];
     if (!item) {
       if (passIdx + 1 < passes.length) {
@@ -385,12 +445,27 @@ export function createPracticeController({ getDataVersion, onClose }) {
       return;
     }
     const stage = passes[passIdx];
-    currentHidden = buildHiddenSet(item.rec.word, stage);
-    renderStage();
-    if (autoSpeak) {
-      speakText(item.rec.word, prefs.accent);
+    if (isIrrMode()) {
+      irrSteps = buildIrrSteps(item.rec, prefs.accent);
+      // In L2/L4, Base (index 0) serves as the prompt anchor; start typing directly on Past (index 1)!
+      irrStepIdx = (stage !== "L1" && irrSteps.length > 1) ? 1 : 0;
+      currentHidden = buildHiddenSet(irrSteps[irrStepIdx].target, stage);
+    } else {
+      irrSteps = [];
+      irrStepIdx = 0;
+      currentHidden = buildHiddenSet(item.rec.word, stage);
     }
-    // Preload next word's KeySeki audio for zero-latency playback
+
+    renderStage();
+    const activeTarget = getActiveTargetWord();
+    if (autoSpeak && activeTarget) {
+      speakText(activeTarget, prefs.accent);
+    }
+
+    // Preload next form or next word audio
+    if (isIrrMode()) {
+      irrSteps.slice(irrStepIdx + 1).forEach((st) => preloadWordAudio(st.target, prefs.accent));
+    }
     const nextItem = queue[qIdx + 1];
     if (nextItem) {
       preloadWordAudio(nextItem.rec.word, prefs.accent);
@@ -399,7 +474,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
 
   function triggerPeek() {
     const stage = passes[passIdx];
-    if (stage === "L1") return; // Already fully visible
+    if (stage === "L1") return;
     peeking = !peeking;
     if (peeking) {
       cardHadError = true;
@@ -461,6 +536,41 @@ export function createPracticeController({ getDataVersion, onClose }) {
     if (exitLbl) exitLbl.textContent = en ? "Back to Filter" : "返回筛选";
   }
 
+  function renderLetterChars(targetStr, curIdx, hiddenSet, forceVisible = false, allDone = false) {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < targetStr.length; i++) {
+      const ch = targetStr[i];
+      const sp = document.createElement("span");
+      sp.className = "prac-char";
+      if (ch === " ") {
+        sp.classList.add("is-space");
+        sp.textContent = "␣";
+      } else if (allDone || i < curIdx) {
+        sp.classList.add("is-done");
+        sp.textContent = ch;
+      } else if (i === curIdx) {
+        sp.classList.add("is-active");
+        const masked = !forceVisible && hiddenSet.has(i) && !peeking;
+        if (masked) {
+          sp.classList.add("is-masked");
+          sp.textContent = "_";
+        } else {
+          sp.textContent = ch;
+        }
+      } else {
+        const masked = !forceVisible && hiddenSet.has(i) && !peeking;
+        if (masked) {
+          sp.classList.add("is-masked");
+          sp.textContent = "_";
+        } else {
+          sp.textContent = ch;
+        }
+      }
+      frag.appendChild(sp);
+    }
+    return frag;
+  }
+
   function renderStage() {
     syncToolbarUI();
     $("pracStageWrap").hidden = false;
@@ -471,6 +581,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
     const rec = item.rec;
     const word = rec.word;
     const stage = passes[passIdx];
+    const irrMode = isIrrMode();
     const dictEntry = dictData[word.toLowerCase()] || {};
     const senses = Array.isArray(dictEntry.senses) && dictEntry.senses.length
       ? dictEntry.senses
@@ -492,42 +603,62 @@ export function createPracticeController({ getDataVersion, onClose }) {
       ? `${groupPart}Pass ${passIdx + 1}/${passes.length} · Word ${qIdx + 1}/${queue.length}${streakPart}`
       : `${groupPart}阶段 ${passIdx + 1}/${passes.length} · 第 ${qIdx + 1}/${queue.length} 词${streakPart}`;
 
-    // Word letter slots
+    // Main word display: standard single word OR Irregular 3-Form Horizontal Track
     const wordEl = $("pracWordSlots");
-    const frag = document.createDocumentFragment();
-    for (let i = 0; i < word.length; i++) {
-      const ch = word[i];
-      const sp = document.createElement("span");
-      sp.className = "prac-char";
-      if (ch === " ") {
-        sp.classList.add("is-space");
-        sp.textContent = "␣";
-      } else if (i < cursor) {
-        sp.classList.add("is-done");
-        sp.textContent = ch;
-      } else if (i === cursor) {
-        sp.classList.add("is-active");
-        const masked = currentHidden.has(i) && !peeking;
-        if (masked) {
-          sp.classList.add("is-masked");
-          sp.textContent = "_";
-        } else {
-          sp.textContent = ch;
-        }
-      } else {
-        const masked = currentHidden.has(i) && !peeking;
-        if (masked) {
-          sp.classList.add("is-masked");
-          sp.textContent = "_";
-        } else {
-          sp.textContent = ch;
-        }
-      }
-      frag.appendChild(sp);
-    }
-    wordEl.replaceChildren(frag);
+    const trackEl = $("pracIrrTrack");
+    if (irrMode) {
+      wordEl.hidden = true;
+      trackEl.hidden = false;
+      const tFrag = document.createDocumentFragment();
+      const labels = en
+        ? { base: "Base", past: "Past Simple", pp: "Past Participle" }
+        : { base: "原形", past: "过去式", pp: "过去分词" };
+      irrSteps.forEach((st, idx) => {
+        const box = document.createElement("div");
+        box.className = "prac-irr-box";
+        const isAnchor = stage !== "L1" && idx === 0;
+        const isDone = !isAnchor && idx < irrStepIdx;
+        const isActive = idx === irrStepIdx;
+        if (isAnchor) box.classList.add("is-anchor");
+        else if (isDone) box.classList.add("is-done");
+        else if (isActive) box.classList.add("is-active");
+        else box.classList.add("is-pending");
 
-    // Phonetic + Speak + Context-aware Peek button (hidden in L1 where word is already visible!)
+        const lbl = document.createElement("div");
+        lbl.className = "prac-irr-box-label";
+        lbl.textContent = `${isDone ? "✓ " : ""}${labels[st.key] || st.key}`;
+        box.appendChild(lbl);
+
+        const wDiv = document.createElement("div");
+        wDiv.className = "prac-irr-box-word";
+        if (isAnchor) {
+          wDiv.appendChild(renderLetterChars(st.target, st.target.length, new Set(), true, false));
+        } else if (isDone) {
+          wDiv.appendChild(renderLetterChars(st.target, st.target.length, new Set(), true, true));
+        } else if (isActive) {
+          wDiv.appendChild(renderLetterChars(st.target, cursor, currentHidden, false, false));
+        } else {
+          const futureHidden = buildHiddenSet(st.target, stage);
+          wDiv.appendChild(renderLetterChars(st.target, -1, futureHidden, false, false));
+        }
+        box.appendChild(wDiv);
+
+        if (st.altNote && (stage === "L1" || isDone || peeking)) {
+          const alt = document.createElement("span");
+          alt.className = "prac-irr-alt-note";
+          alt.textContent = en ? `or ${st.altNote}` : `另作 ${st.altNote}`;
+          box.appendChild(alt);
+        }
+        tFrag.appendChild(box);
+      });
+      trackEl.replaceChildren(tFrag);
+    } else {
+      wordEl.hidden = false;
+      trackEl.hidden = true;
+      wordEl.replaceChildren(renderLetterChars(word, cursor, currentHidden, false, false));
+    }
+
+    // Phonetic + Speak + Context-aware Peek
     const ipa = (prefs.accent === "uk" ? (activeSense.uk || dictEntry.uk) : (activeSense.us || dictEntry.us))
       || dictEntry.us || dictEntry.uk || "";
     $("pracPhonetic").textContent = ipa;
@@ -552,7 +683,10 @@ export function createPracticeController({ getDataVersion, onClose }) {
 
     const irrCue = $("pracIrrCue");
     if (irrCue) {
-      if (rec.is_irregular && rec.irr_past) {
+      if (irrMode) {
+        irrCue.hidden = false;
+        irrCue.textContent = en ? `Pattern ${rec.irr_pattern}` : `${rec.irr_pattern} 变形规律`;
+      } else if (rec.is_irregular && rec.irr_past) {
         irrCue.hidden = false;
         irrCue.textContent = `${rec.irr_pattern}: ${rec.word} → ${rec.irr_past} → ${rec.irr_pp}`;
       } else {
@@ -591,7 +725,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
 
     // Polysemy sense switcher
     const senseBar = $("pracSenseBar");
-    if (senses.length > 1) {
+    if (!irrMode && senses.length > 1) {
       senseBar.hidden = false;
       const sFrag = document.createDocumentFragment();
       const sLbl = document.createElement("span");
@@ -615,7 +749,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
       senseBar.hidden = true;
     }
 
-    // Heteronym contrast reading bar (with clickable sentence playback!)
+    // Heteronym contrast bar
     const hetContrast = $("pracHetContrast");
     if (dictEntry.heteronym && senses.length > 1) {
       const other = senses.find((s, i) => i !== (item.senseIdx % senses.length) && (s.us !== activeSense.us || s.uk !== activeSense.uk));
@@ -640,29 +774,77 @@ export function createPracticeController({ getDataVersion, onClose }) {
       hetContrast.hidden = true;
     }
 
-    // Example sentence
+    // Example sentence (in Irregular mode: linked to active tense with tense badge + cue highlight!)
     const exBox = $("pracExampleBox");
-    const exText = activeSense.ex || senses.find((s) => s.ex)?.ex || "";
-    const exZh = activeSense.ex_zh || "";
-    if (exText) {
-      exBox.hidden = false;
-      const shouldMask = stage !== "L1" && !peeking;
-      $("pracExampleEn").innerHTML = buildExampleHtml(exText, word, shouldMask);
-      const exZhEl = $("pracExampleZh");
-      if (!en && exZh) {
-        exZhEl.hidden = false;
-        exZhEl.textContent = exZh;
+    const tenseBar = $("pracTenseBar");
+    if (irrMode && dictEntry.forms) {
+      const activeKey = previewTenseKey || irrSteps[irrStepIdx]?.key || "base";
+      const formObj = dictEntry.forms[activeKey] || dictEntry.forms.base;
+      const activeStepObj = irrSteps.find((s) => s.key === activeKey) || irrSteps[irrStepIdx];
+      const tenseBadgeMap = en
+        ? { base: "Base · Present", past: "Past Simple", pp: "Past Participle · Perfect/Passive" }
+        : { base: "原形 · 一般现在", past: "过去式 · 一般过去", pp: "过去分词 · 完成/被动" };
+      const tabShortMap = en
+        ? { base: "Base", past: "Past", pp: "P.P." }
+        : { base: "原形", past: "过去", pp: "分词" };
+
+      tenseBar.hidden = false;
+      $("pracTenseBadge").textContent = tenseBadgeMap[activeKey] || activeKey;
+      const tabsEl = $("pracTenseTabs");
+      const tabFrag = document.createDocumentFragment();
+      irrSteps.forEach((st) => {
+        const tb = document.createElement("button");
+        tb.type = "button";
+        tb.className = "prac-tense-tab" + (st.key === activeKey ? " active" : "");
+        tb.textContent = tabShortMap[st.key] || st.key;
+        tb.onclick = () => {
+          previewTenseKey = st.key;
+          renderStage();
+        };
+        tabFrag.appendChild(tb);
+      });
+      tabsEl.replaceChildren(tabFrag);
+
+      if (formObj?.ex) {
+        exBox.hidden = false;
+        const shouldMask = stage !== "L1" && !peeking && activeKey !== "base";
+        const targets = activeStepObj ? activeStepObj.variants : [word];
+        $("pracExampleEn").innerHTML = buildExampleHtml(formObj.ex, targets, shouldMask, formObj.cue || "");
+        const exZhEl = $("pracExampleZh");
+        if (!en && formObj.ex_zh) {
+          exZhEl.hidden = false;
+          exZhEl.textContent = formObj.ex_zh;
+        } else {
+          exZhEl.hidden = true;
+        }
       } else {
-        exZhEl.hidden = true;
+        exBox.hidden = true;
       }
     } else {
-      exBox.hidden = true;
+      tenseBar.hidden = true;
+      const exText = activeSense.ex || senses.find((s) => s.ex)?.ex || "";
+      const exZh = activeSense.ex_zh || "";
+      if (exText) {
+        exBox.hidden = false;
+        const shouldMask = stage !== "L1" && !peeking;
+        $("pracExampleEn").innerHTML = buildExampleHtml(exText, word, shouldMask);
+        const exZhEl = $("pracExampleZh");
+        if (!en && exZh) {
+          exZhEl.hidden = false;
+          exZhEl.textContent = exZh;
+        } else {
+          exZhEl.hidden = true;
+        }
+      } else {
+        exBox.hidden = true;
+      }
     }
 
     const peekHint = stage === "L1" ? "" : (en ? " · Tab: Peek" : " · Tab 偷看提示");
+    const extraHint = irrMode ? "" : (en ? " · ↓: Switch sense" : " · ↓ 切换多义项");
     $("pracShortcutHint").textContent = en
-      ? `Type directly${peekHint} · Ctrl / ': Replay audio · ↓: Switch sense · Esc: Exit`
-      : `直接敲击键盘输入${peekHint} · Ctrl / ' 重播发音 · ↓ 切换多义项 · Esc 返回筛选`;
+      ? `Type directly${peekHint} · Ctrl / ': Replay audio${extraHint} · Esc: Exit`
+      : `直接敲击键盘输入${peekHint} · Ctrl / ' 重播发音${extraHint} · Esc 返回筛选`;
   }
 
   function showSummary() {
@@ -700,7 +882,9 @@ export function createPracticeController({ getDataVersion, onClose }) {
       mList.innerHTML = mistakes.map(({ rec, count }) => {
         const d = dictData[rec.word.toLowerCase()];
         const s0 = d?.senses?.[0];
-        const def = en ? (s0?.en || "") : (s0?.zh || s0?.en || "");
+        const def = isIrrMode()
+          ? `${rec.irr_past} → ${rec.irr_pp}`
+          : (en ? (s0?.en || "") : (s0?.zh || s0?.en || ""));
         return `<div class="prac-mistake-row"><strong>${escapeHtml(rec.word)}</strong><span class="prac-mistake-def">${escapeHtml(def)}</span><span class="prac-mistake-cnt">${count}×</span></div>`;
       }).join("");
     } else {
@@ -745,7 +929,6 @@ export function createPracticeController({ getDataVersion, onClose }) {
       return;
     }
 
-    // Full-keyboard summary navigation!
     if (isSummary) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
@@ -763,10 +946,9 @@ export function createPracticeController({ getDataVersion, onClose }) {
       return;
     }
 
-    // Audio replay: Control (single tap) or '
     if (e.key === "'" || (e.key === "Control" && !e.shiftKey && !e.altKey && !e.metaKey)) {
-      const item = queue[qIdx];
-      if (item) speakText(item.rec.word, prefs.accent);
+      const target = getActiveTargetWord();
+      if (target) speakText(target, prefs.accent);
       if (e.key === "'") e.preventDefault();
       return;
     }
@@ -775,15 +957,13 @@ export function createPracticeController({ getDataVersion, onClose }) {
     const item = queue[qIdx];
     if (!item) return;
 
-    // Peek spelling on Tab (only effective when letters are masked)
     if (e.key === "Tab") {
       e.preventDefault();
       triggerPeek();
       return;
     }
 
-    // Switch polysemy sense on ArrowDown
-    if (e.key === "ArrowDown") {
+    if (e.key === "ArrowDown" && !isIrrMode()) {
       e.preventDefault();
       item.senseIdx += 1;
       renderStage();
@@ -793,25 +973,50 @@ export function createPracticeController({ getDataVersion, onClose }) {
     if (e.key.length !== 1) return;
     e.preventDefault();
 
-    const targetWord = item.rec.word;
+    let targetWord = getActiveTargetWord();
     const expected = targetWord[cursor];
     if (expected === undefined) return;
 
     totalKeystrokes += 1;
-    const normExp = expected.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const normKey = e.key.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const norm = (ch) => ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const normKey = norm(e.key);
+    let matched = normKey === norm(expected);
 
-    if (normKey === normExp) {
+    // Dual-form tolerance for irregular verbs (e.g. accept both burned & burnt, was & were, got & gotten)
+    if (!matched && isIrrMode() && irrSteps[irrStepIdx] && irrSteps[irrStepIdx].variants.length > 1) {
+      const step = irrSteps[irrStepIdx];
+      const typedPrefix = targetWord.slice(0, cursor).toLowerCase() + normKey;
+      const altMatch = step.variants.find((v) => v.toLowerCase().startsWith(typedPrefix));
+      if (altMatch) {
+        step.target = altMatch;
+        targetWord = altMatch;
+        currentHidden = buildHiddenSet(altMatch, passes[passIdx]);
+        matched = true;
+      }
+    }
+
+    if (matched) {
       correctKeystrokes += 1;
       cursor += 1;
       if (prefs.soundFx) playBeep("key");
 
       if (cursor >= targetWord.length) {
+        // In Irregular mode, advance across Base -> Past -> P.P. before moving to next verb
+        if (isIrrMode() && irrStepIdx + 1 < irrSteps.length) {
+          irrStepIdx += 1;
+          cursor = 0;
+          previewTenseKey = "";
+          currentHidden = buildHiddenSet(irrSteps[irrStepIdx].target, passes[passIdx]);
+          renderStage();
+          speakText(irrSteps[irrStepIdx].target, prefs.accent);
+          return;
+        }
+
         if (cardHadError) {
           streak = 0;
-          const prev = mistakeMap.get(targetWord) || { rec: item.rec, count: 0 };
+          const prev = mistakeMap.get(item.rec.word) || { rec: item.rec, count: 0 };
           prev.count += 1;
-          mistakeMap.set(targetWord, prev);
+          mistakeMap.set(item.rec.word, prev);
           if (!item.requeued) {
             queue.push({ rec: item.rec, senseIdx: item.senseIdx, requeued: true });
           }
@@ -823,7 +1028,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
         setTimeout(() => {
           qIdx += 1;
           loadCurrentCard(true);
-        }, 150);
+        }, 160);
       } else {
         renderStage();
       }
@@ -831,7 +1036,8 @@ export function createPracticeController({ getDataVersion, onClose }) {
       cardHadError = true;
       streak = 0;
       if (prefs.soundFx) playBeep("error");
-      const activeSlot = $("pracWordSlots").querySelector(".prac-char.is-active");
+      const activeContainer = isIrrMode() ? $("pracIrrTrack") : $("pracWordSlots");
+      const activeSlot = activeContainer.querySelector(".prac-char.is-active");
       if (activeSlot) {
         activeSlot.classList.remove("is-wrong");
         void activeSlot.offsetWidth;
@@ -845,8 +1051,8 @@ export function createPracticeController({ getDataVersion, onClose }) {
   $("pracExitBtn").onclick = close;
   $("pracBackDoneBtn").onclick = close;
   $("pracSpeakBtn").onclick = () => {
-    const item = queue[qIdx];
-    if (item) speakText(item.rec.word, prefs.accent);
+    const target = getActiveTargetWord();
+    if (target) speakText(target, prefs.accent);
   };
   $("pracPeekBtn").onclick = triggerPeek;
   $("pracEnToggleBtn").onclick = () => {
@@ -882,9 +1088,16 @@ export function createPracticeController({ getDataVersion, onClose }) {
       prefs.accent = btn.dataset.pracAccent;
       savePrefs(prefs);
       btn.blur();
+      if (isIrrMode() && queue[qIdx]) {
+        const prevStep = irrStepIdx;
+        irrSteps = buildIrrSteps(queue[qIdx].rec, prefs.accent);
+        irrStepIdx = Math.min(prevStep, irrSteps.length - 1);
+        cursor = 0;
+        currentHidden = buildHiddenSet(irrSteps[irrStepIdx].target, passes[passIdx]);
+      }
       renderStage();
-      const item = queue[qIdx];
-      if (item) speakText(item.rec.word, prefs.accent);
+      const target = getActiveTargetWord();
+      if (target) speakText(target, prefs.accent);
     };
   });
 
@@ -908,6 +1121,8 @@ export function createPracticeController({ getDataVersion, onClose }) {
 
     $("pracStageWrap").hidden = false;
     $("pracSummaryWrap").hidden = true;
+    $("pracWordSlots").hidden = false;
+    $("pracIrrTrack").hidden = true;
     $("pracWordSlots").innerHTML = `<span class="prac-loading">${isEn() ? "Loading dictionary & examples…" : "正在加载词典与例句…"}</span>`;
 
     dictData = await loadDeckDict(meta?.id || "cet46", getDataVersion());

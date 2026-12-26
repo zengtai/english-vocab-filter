@@ -490,12 +490,12 @@ const IRR_VARIANT_PREFS = {
   wet:    { us: ["wet", "wet"],         uk: ["wet", "wet"] },
 };
 
-function splitIrrVariants(str) {
+export function splitIrrVariants(str) {
   if (!str || str === "—") return [];
   return str.split("/").map((s) => s.trim()).filter((s) => s && s !== "—");
 }
 
-function resolveIrrForms(w, variant = "us") {
+export function resolveIrrForms(w, variant = "us") {
   const key = (w.key || w.word || "").toLowerCase();
   if (variant !== "all" && IRR_VARIANT_PREFS[key]) {
     const [past, pp] = IRR_VARIANT_PREFS[key][variant] || IRR_VARIANT_PREFS[key].us;
