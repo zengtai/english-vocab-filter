@@ -11,7 +11,9 @@
 
 ## 核心功能
 
-- **双栏工作台与 12 套 VS Code 热门主题（v2.3）**：默认采用 **GitHub Primer Light / GitHub Dark Dimmed** 配色，顶栏内置可拖动/最小化的「配色」面板（含 6 套浅色 + 6 套深色 VS Code 热门主题，明暗偏好独立记忆、首屏零闪烁）；桌面端侧栏采用固定槽位极细滚动条与丝滑手风琴动画，记忆各折叠面板展开状态。
+- **双语界面（中 / EN）与 12 套 VS Code 热门主题（v2.4）**：支持中英文完整切换（`?lang=en` 直达英文版并自动默认加载美式 Oxford 5000）；默认采用 **GitHub Primer Light / GitHub Dark Dimmed** 配色，顶栏内置分段式语言/明暗切换与可拖动「配色」面板（6 浅 + 6 深）。
+- **沉浸式打字与科学记忆练习（v2.5）**：筛选后一键进入全屏练习，采用 **L1 显词跟打 → L2 渐进遮蔽 → L4 听音默写** 递进式循环，自动平均分组、全键盘操作（`Enter` / `M` / `R` / `Esc` / `Tab`）、内置自托管 `JetBrains Mono` 字体（支持粗体切换）、KeySeki 统一美/英语音源、双语释义（英文释义可折叠记忆）、多音词对照与 Tatoeba 中英双语例句。
+- **不规则动词三态横向轨道专项练习（v2.5.1）**：针对 201 个不规则动词提供 `原形 → 过去式 → 过去分词` 并列轨道与 3 时态双语例句联动高亮；L2/L4 锁定原形锚点专攻过去式与过去分词，隐藏变形规律提示防剧透，支持双形态宽容判定（如 `burned`/`burnt`）、每态动态美/英音标切换及同形异音语音规则适配。
 - **零位移直出胶囊筛选与精准分级**：级别、词性、日常使用频次、首字母、词条形态、特殊符号与英美拼写均采用固定列网格胶囊直出（默认 0 选中块，再次点击取消，计数变化零跳动）；支持 6 大分组词库自由切换。
 - **不规则动词专项与多形态导出**：独立收录 201 个不规则动词，按 `AAA / ABB / ABA / ABC` 四大规律分级，支持按所属大纲（2022 新课标 / CET-4/6 / Oxford 5000 / CEFR-J）交叉筛选、独立「过去式 / 过去分词」双列查看，并在「复制预览」中支持原形/过去式/过去分词多选组合、自动省略重复的对照排版与美式/英式/全部变体偏好。
 - **词元聚合频次与语言学筛选**：基于 `wordfreq` 词元聚合 Zipf 词频划分 **高频 / 中频 / 低频**（自动合并复数/时态/分词，避免误判）；提供拼音排序的 15 个场景主题、支持常用/A–Z 切换的词缀快捷标签、正则匹配、以及独立的 **打字练习专项**。
@@ -45,11 +47,15 @@
 
 ```text
 english-vocab-filter/
-├── index.html                  # 纯静态多词库筛选与导出工作台（按需加载 vocab/manifest.json）
-├── styles/app.css              # Notion 风格设计系统样式表（浅色/深色双主题 + 首屏自适应）
+├── index.html                  # 纯静态多词库筛选与沉浸式打字练习工作台
+├── styles/
+│   ├── app.css                 # Notion 风格设计系统 + 练习模式样式表（浅色/深色双主题）
+│   └── fonts/                  # 自托管 JetBrains Mono (500/700 latin WOFF2)
 ├── js/
 │   ├── core.js                 # 纯函数筛选、排序、抽样、三形态序列化与 URL 编解码引擎
+│   ├── i18n.js                 # 中/英双语词典与界面国际化引擎（?lang=en）
 │   ├── themes.js               # 12 套 VS Code 热门明暗主题注册表与悬浮切换面板
+│   ├── practice.js             # 沉浸式打字与递进回忆引擎（L1→L2→L4 + 不规则动词三态轨道）
 │   └── app.js                  # 状态管理、DOM 渲染、自定义下拉、CSV/TXT 导出与快捷键交互
 ├── vocab/
 │   ├── manifest.json           # 分组词库插件注册清单（新增词库只需注册此处，零改前端）
@@ -58,15 +64,21 @@ english-vocab-filter/
 │   ├── oxford5000_uk.json      # Oxford 3000 & 5000 英式版（4,952 词）
 │   ├── oxford5000_us.json      # American Oxford 3000 & 5000 美式版（4,952 词）
 │   ├── cefr_j.json             # CEFR-J Wordlist Ver1.6（7,027 词）
-│   └── irregular_verbs.json    # 英语不规则动词专项（201 词）
+│   ├── irregular_verbs.json    # 英语不规则动词专项（201 词）
+│   └── dict_*.json             # 按词库懒加载的双语释义、音标、例句与三态数据
 ├── pipeline/
 │   ├── enricher.py             # 词库无关的通用增强引擎（WordNet、词元聚合 Zipf、英美分层）
 │   ├── irregular_verbs.py      # 201 词权威不规则动词表与 AAA/ABB/ABA/ABC 规律分型引擎
+│   ├── heteronyms.py           # ~60 组常见英语多音词读音对照表
+│   ├── build_dict.py           # 基于 ECDICT + WordNet + Tatoeba 构建各词库双语释义与例句
+│   ├── build_irregular_examples.py  # 为 201 个不规则动词构建三时态双语例句与时态信号词
+│   ├── enrich_irregular_phonetics.py # 为 201 词全形态补齐美/英音标与同形异音语音规则
 │   ├── build_compulsory2022.py # 2022 义务教育新课标 Excel 解析与教学词性收口管线
 │   ├── build_irregular_deck.py # 不规则动词专项词库与跨词库归属标注构建管线
 │   ├── build_oxford.py         # Oxford 3000/5000 源 PDF 专用解析管线
 │   ├── build_cefrj.py          # CEFR-J Ver1.6 源 Excel 专用解析管线
 │   └── build_from_list.py      # 通用新词库一键构建脚本（支持 CSV / TSV / TXT）
+├── _headers                    # Cloudflare Pages 静态资源响应头配置
 ├── build_cet46_pipeline.py     # CET-4/6 源 PDF 专用解析管线
 ├── data/                       # 辅助导出产物（一行一词 txt / full json / csv）
 ├── DATA_AUDIT_REPORT.md        # 全 6 套内置词库清洗与数据审计报告

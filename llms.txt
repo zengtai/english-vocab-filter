@@ -5,7 +5,7 @@
 - **Live Web App (GitHub Pages)**: https://zengtai.github.io/english-vocab-filter/
 - **Source Repository**: https://github.com/zengtai/english-vocab-filter
 - **Issue Tracker / Feedback**: https://github.com/zengtai/english-vocab-filter/issues
-- **Version**: v2.3.1
+- **Version**: v2.5.1
 
 ## Built-in Vocabulary Decks (`vocab/manifest.json`)
 
@@ -27,6 +27,9 @@
 - Zero-CLS fixed-grid sidebar pills with Plan-A clean defaults (unselected = all, click again to clear), lemma-level `wordfreq` Zipf frequency tiers (`高频 / 中频 / 低频`), US/UK preference & 4-layer inspection, 15 Pinyin-sorted scene topics, affix tabs (`常用` / `A–Z`), regex search, and dedicated typing-practice drills.
 - Viewport-fitted 3-view workbench (`词汇详情` / `词卡浏览` / right-pinned `复制预览`), click-to-copy words, clickable sort column headers, bottom-right pagination with page jump & keyboard shortcuts (`← / →`, `/`).
 - Built-in draggable & minimizable theme switcher with 12 popular VS Code light & dark themes (defaulting to GitHub Primer Light & GitHub Dark Dimmed), 4-level font scaling (100%–150%), subtle micro-elevation shadows & smooth accordion animations.
+- Full Chinese / English bilingual UI (`?lang=en` defaults to American Oxford 5000) with segmented language & light/dark switches.
+- Immersive typing & scaffolded recall system (`L1 Guided Copy → L2 Progressive Mask → L4 Dictation`) with balanced group partitioning, full keyboard shortcuts, self-hosted `JetBrains Mono` (500/700), KeySeki US/UK audio CDN, bilingual definitions, heteronym contrast, and Tatoeba EN-ZH example sentences.
+- Specialized Irregular Verbs 3-Form Horizontal Track (`Base → Past → Past Participle`) with 3-tense bilingual examples for all 201 verbs, tense cue highlighting, dynamic per-tense US/UK IPA, US/UK dual-form tolerant grading, L2/L4 pattern-cue hiding, and homograph CDN audio override rules.
 - Flexible export: one-click copy, collision-free UTF-8 `.txt` download, Excel-compatible UTF-8 BOM `.csv` export, custom scheme save/import/export, and reproducible seeded share links.
 
 ## Documentation
