@@ -1214,7 +1214,7 @@ function ensureCardDictLoaded(deckId) {
     if (cardDictLoadingDeckId === deckId) cardDictLoadingDeckId = "";
     activeCardDict = data || {};
     activeCardDictDeckId = deckId;
-    if (state.ui.viewMode === "grid" && state.library.id === deckId) {
+    if (state.ui.previewMode === "grid" && state.library.id === deckId) {
       renderPreview();
     }
   });
