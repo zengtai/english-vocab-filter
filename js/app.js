@@ -25,9 +25,9 @@ import {
   selectExportSlice,
   serializeWords,
   validateInputs,
-} from "./core.js?v=2.5.6";
-import { initThemeSwitcher } from "./themes.js?v=2.5.6";
-import { createPracticeController, loadDeckDict, speakText } from "./practice.js?v=2.5.6";
+} from "./core.js?v=2.5.7";
+import { initThemeSwitcher } from "./themes.js?v=2.5.7";
+import { createPracticeController, loadDeckDict, speakText } from "./practice.js?v=2.5.7";
 import {
   applyStaticI18n,
   getDefaultDeckId,
@@ -41,11 +41,11 @@ import {
   tAffixLabel,
   tDeckMeta,
   tTopic,
-} from "./i18n.js?v=2.5.6";
+} from "./i18n.js?v=2.5.7";
 
 const GITHUB_REPO_URL = "https://github.com/zengtai/english-vocab-filter";
-const APP_VERSION = "v2.5.6";
-const DATA_VERSION = "2.5.6.4";
+const APP_VERSION = "v2.5.7";
+const DATA_VERSION = "2.5.7";
 const STORAGE_KEY = "evf_state_v2";
 const SCHEMES_KEY = "evf_schemes_v2";
 const SECTIONS_KEY = "evf_sections_v2";
@@ -350,6 +350,9 @@ const POS_DEFS = [
   { value: "v.", label: "v." },
   { value: "adj.", label: "adj." },
   { value: "adv.", label: "adv." },
+  { value: "prep.", label: "prep." },
+  { value: "pron.", label: "pron." },
+  { value: "conj.", label: "conj." },
   { value: "other", label: "other" },
 ];
 const posFilterGroup = document.getElementById("posFilterGroup");
@@ -1783,13 +1786,19 @@ function renderOverviewCharts() {
 
   // Tab 4: POS (explicitly noting multi-label > 100%, RES-05)
   const posBox = document.getElementById("posChartContainer");
-  const pc = { "n.": 0, "v.": 0, "adj.": 0, "adv.": 0, other: 0 };
+  const pc = { "n.": 0, "v.": 0, "adj.": 0, "adv.": 0, "prep.": 0, "pron.": 0, "conj.": 0, other: 0 };
   recs.forEach((r) => r.pos.forEach((p) => { if (pc[p] !== undefined) pc[p]++; }));
   const maxP = Math.max(1, ...Object.values(pc));
   const frag4 = document.createDocumentFragment();
   [
-    ["n.", "名词 (n.)"], ["v.", "动词 (v.)"], ["adj.", "形容词 (adj.)"],
-    ["adv.", "副词 (adv.)"], ["other", "其他 / 虚词 (other)"],
+    ["n.", en ? "Noun (n.)" : "名词 (n.)"],
+    ["v.", en ? "Verb (v.)" : "动词 (v.)"],
+    ["adj.", en ? "Adjective (adj.)" : "形容词 (adj.)"],
+    ["adv.", en ? "Adverb (adv.)" : "副词 (adv.)"],
+    ["prep.", en ? "Preposition (prep.)" : "介词 (prep.)"],
+    ["pron.", en ? "Pronoun (pron.)" : "代词 (pron.)"],
+    ["conj.", en ? "Conjunction (conj.)" : "连词 (conj.)"],
+    ["other", en ? "Other · art./num./interj. (other)" : "其他 · 冠词/数词/感叹词 (other)"],
   ].forEach(([k, label]) => {
     frag4.appendChild(makeBarRow(label, `${pc[k].toLocaleString()} (${((pc[k] / recs.length) * 100).toFixed(1)}%)`, (pc[k] / maxP) * 100, k === "other" ? "muted" : ""));
   });

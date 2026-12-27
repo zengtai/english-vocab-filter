@@ -681,7 +681,7 @@ const VALID_IRR_VAR = new Set(["us", "uk", "all"]);
 const VALID_PHRASE = new Set(["ALL", "WORD_ONLY", "PHRASE_ONLY"]);
 const VALID_MODE = new Set(["all", "batch", "sample"]);
 const VALID_SORT = new Set(["default", "freq_desc", "freq_asc", "len_asc", "len_desc"]);
-const VALID_POS = new Set(["n.", "v.", "adj.", "adv.", "other"]);
+const VALID_POS = new Set(["n.", "v.", "adj.", "adv.", "prep.", "pron.", "conj.", "other"]);
 const KNOWN_PARAMS = new Set(["v", "deck", "dv", "letters", "levels", "pos", "freq", "topic", "min", "max", "hw", "phrase", "sym", "sp", "irr", "decks", "kw", "rx", "affix", "mode", "count", "grp", "seed", "sort", "lc", "sep", "irrp", "irrs", "irrv"]);
 
 /** Decode & strictly validate URL query params (SAV-02 / QA-09) */

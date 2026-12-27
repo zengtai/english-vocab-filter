@@ -7,8 +7,8 @@
  * - Balanced group partitioning, full keyboard summary shortcuts, KeySeki CDN audio
  */
 
-import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.6";
-import { isEn } from "./i18n.js?v=2.5.6";
+import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.7";
+import { isEn } from "./i18n.js?v=2.5.7";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
 const AUDIO_CDN_BASE = "https://audio.keyseki.com/v3";
