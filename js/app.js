@@ -1473,7 +1473,8 @@ function renderPreview() {
     chip.appendChild(topRow);
 
     // Row 2: Speak Audio Button + IPA
-    const entry = dictMap[w.word.toLowerCase()] || null;
+    const isDictLoading = activeCardDictDeckId !== deckId;
+    const entry = !isDictLoading ? (dictMap[w.word.toLowerCase()] || null) : null;
     const s0 = entry?.senses?.[0] || null;
     const ipaText = entry
       ? (cardAccent === "uk" ? (s0?.uk || entry.uk || entry.us) : (s0?.us || entry.us || entry.uk)) || ""
@@ -1496,7 +1497,12 @@ function renderPreview() {
     };
     phonRow.appendChild(speakBtn);
 
-    if (ipaText) {
+    if (isDictLoading) {
+      const skIpa = document.createElement("span");
+      skIpa.className = "card-skeleton card-skeleton-ipa";
+      skIpa.setAttribute("aria-hidden", "true");
+      phonRow.appendChild(skIpa);
+    } else if (ipaText) {
       const ipaEl = document.createElement("span");
       ipaEl.className = "card-ipa";
       ipaEl.textContent = ipaText;
@@ -1504,12 +1510,19 @@ function renderPreview() {
     }
     chip.appendChild(phonRow);
 
-    // Row 3: Concise 1-line Meaning
+    // Row 3: Concise 1-line Meaning (with shimmer skeleton while dict loads)
     const defText = s0 ? (enUi ? (s0.en || s0.zh || "") : (s0.zh || s0.en || "")) : "";
     const defRow = document.createElement("div");
     defRow.className = "word-chip-def";
-    defRow.textContent = defText || (activeCardDictDeckId !== deckId ? "…" : "");
-    if (defText) defRow.title = defText;
+    if (isDictLoading) {
+      const skDef = document.createElement("span");
+      skDef.className = "card-skeleton card-skeleton-def";
+      skDef.setAttribute("aria-hidden", "true");
+      defRow.appendChild(skDef);
+    } else {
+      defRow.textContent = defText;
+      if (defText) defRow.title = defText;
+    }
     chip.appendChild(defRow);
 
     // Row 4: Meta annotations (freq, US/UK, irregular forms, symbol)
