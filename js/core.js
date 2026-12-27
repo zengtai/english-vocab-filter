@@ -120,7 +120,14 @@ export const AFFIX_GROUPS = [
 ];
 
 export const AFFIX_LABEL_MAP = new Map();
-AFFIX_GROUPS.forEach((g) => g.items.forEach((it) => AFFIX_LABEL_MAP.set(it.pattern, it.label)));
+export const TYPING_AFFIX_PATTERNS = new Set();
+AFFIX_GROUPS.forEach((g) => {
+  const isTyping = g.title === "打字练习专项";
+  g.items.forEach((it) => {
+    AFFIX_LABEL_MAP.set(it.pattern, it.label);
+    if (isTyping) TYPING_AFFIX_PATTERNS.add(it.pattern);
+  });
+});
 
 export function getTopicLabel(key) {
   return TOPIC_LABELS[key] || key;
@@ -193,6 +200,7 @@ export function normalizeWordRecord(item, idx = 0) {
     irr_pp: item.irr_pp || "",
     irr_pattern: item.irr_pattern || "",
     in_decks: Array.isArray(item.in_decks) ? item.in_decks : [],
+    affixes: Array.isArray(item.affixes) ? item.affixes : [],
     zipf: typeof item.zipf === "number" ? item.zipf : null,
     freq_tier: item.freq_tier || "",
     first: (item.first || word.charAt(0) || "").toUpperCase(),
@@ -309,14 +317,22 @@ export function matchesFreqRule(item, rule) {
   return item.freq_tier === rule;
 }
 
-export function compileAffixRegexes(affixes) {
+export function compileAffixMatchers(affixes) {
   return (affixes || []).map((pat) => {
+    let rx = null;
     try {
-      return new RegExp(pat, "i");
+      rx = new RegExp(pat, "i");
     } catch {
-      return null;
+      rx = null;
     }
-  }).filter(Boolean);
+    const label = AFFIX_LABEL_MAP.get(pat) || "";
+    const isTyping = TYPING_AFFIX_PATTERNS.has(pat);
+    return { pat, label, isTyping, rx };
+  }).filter((m) => m.rx || m.label);
+}
+
+export function compileAffixRegexes(affixes) {
+  return compileAffixMatchers(affixes).map((m) => m.rx).filter(Boolean);
 }
 
 export function matchWord(item, filter, ignoreKey = "", compiledCache = null) {
@@ -345,10 +361,16 @@ export function matchWord(item, filter, ignoreKey = "", compiledCache = null) {
   if (maxL !== null && !Number.isNaN(maxL) && item.length > maxL) return false;
 
   if (filter.affixes.length > 0) {
-    const rxs = compiledCache?.affixRegexes || compileAffixRegexes(filter.affixes);
+    const matchers = compiledCache?.affixMatchers || compileAffixMatchers(filter.affixes);
+    const useMorph = Boolean(compiledCache?.hasMorphAffixes);
     let hit = false;
-    for (const rx of rxs) {
-      if (rx.test(item.word)) {
+    for (const m of matchers) {
+      if (!m.isTyping && useMorph && m.label) {
+        if (Array.isArray(item.affixes) && item.affixes.includes(m.label)) {
+          hit = true;
+          break;
+        }
+      } else if (m.rx && m.rx.test(item.word)) {
         hit = true;
         break;
       }
@@ -372,8 +394,10 @@ export function matchWord(item, filter, ignoreKey = "", compiledCache = null) {
 export function applyFilterPipeline(records, filter) {
   const pool = getSymbolProcessedPool(records, filter.symbol);
   const kw = String(filter.keyword || "").trim();
+  const hasMorphAffixes = records.some((r) => Array.isArray(r.affixes) && r.affixes.length > 0);
   const compiledCache = {
-    affixRegexes: compileAffixRegexes(filter.affixes),
+    hasMorphAffixes,
+    affixMatchers: compileAffixMatchers(filter.affixes),
     kwRegex: kw && filter.regexMode ? new RegExp(kw, "i") : null,
   };
   const matched = pool.filter((item) => matchWord(item, filter, "", compiledCache));

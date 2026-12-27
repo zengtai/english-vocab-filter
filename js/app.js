@@ -25,9 +25,9 @@ import {
   selectExportSlice,
   serializeWords,
   validateInputs,
-} from "./core.js?v=2.5.3";
-import { initThemeSwitcher } from "./themes.js?v=2.5.3";
-import { createPracticeController } from "./practice.js?v=2.5.3";
+} from "./core.js?v=2.5.4";
+import { initThemeSwitcher } from "./themes.js?v=2.5.4";
+import { createPracticeController } from "./practice.js?v=2.5.4";
 import {
   applyStaticI18n,
   getDefaultDeckId,
@@ -41,11 +41,11 @@ import {
   tAffixLabel,
   tDeckMeta,
   tTopic,
-} from "./i18n.js?v=2.5.3";
+} from "./i18n.js?v=2.5.4";
 
 const GITHUB_REPO_URL = "https://github.com/zengtai/english-vocab-filter";
-const APP_VERSION = "v2.5.3";
-const DATA_VERSION = "2.5.3";
+const APP_VERSION = "v2.5.4";
+const DATA_VERSION = "2.5.4";
 const STORAGE_KEY = "evf_state_v2";
 const SCHEMES_KEY = "evf_schemes_v2";
 const SECTIONS_KEY = "evf_sections_v2";
