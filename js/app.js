@@ -1463,7 +1463,14 @@ function renderPreview() {
   container.replaceChildren(grid);
 }
 
-function getUsUkCounterpart(w) {
+const US_UK_GRAMMAR_NOTE_EN = {
+  practice: "US n. & v. / UK n. only",
+  practise: "UK v. only (US uses practice)",
+  license: "US n. & v. / UK v. only",
+  licence: "UK n. only (US uses license)",
+};
+
+function getUsUkCounterpart(w, en = false) {
   const pair = (w.us_uk_pair || "").trim();
   if (!pair) return "";
   const wl = (w.word || "").toLowerCase();
@@ -1472,11 +1479,38 @@ function getUsUkCounterpart(w) {
     const other = parts.find((p) => p.toLowerCase() !== wl);
     if (other) return other;
   }
+  const colonMatch = pair.match(/[:：]\s*([a-zA-Z\-']+)/);
+  if (colonMatch) return colonMatch[1];
   const lowerPair = pair.toLowerCase();
   if (lowerPair.startsWith(wl + " ")) {
-    return pair.slice(wl.length).trim().replace(/^\(|\)$/g, "");
+    const rest = pair.slice(wl.length).trim().replace(/^\(|\)$/g, "");
+    if (!en || !/[\u4e00-\u9fff]/.test(rest)) return rest;
   }
-  return pair;
+  return en && /[\u4e00-\u9fff]/.test(pair) ? "" : pair;
+}
+
+function getUsUkNoteText(w, en = false) {
+  if (!en) return w.us_uk_note || "";
+  const wl = (w.word || "").toLowerCase();
+  if (US_UK_GRAMMAR_NOTE_EN[wl]) return US_UK_GRAMMAR_NOTE_EN[wl];
+  if (w.us_uk_type === "semantic") return "Semantic / context split";
+  if (w.us_uk_type === "style") return "Style / usage variant";
+  if (w.us_uk_type === "grammar") return "POS / grammar split";
+  return "";
+}
+
+function formatUsUkPill(w, en = false) {
+  const counterpart = getUsUkCounterpart(w, en);
+  if (!counterpart) {
+    return w.us_uk_type === "grammar" ? (en ? "Grammar" : "语法") : (en ? "US/UK" : "英美");
+  }
+  if (w.us_uk_region === "US") {
+    return en ? `US · UK: ${counterpart}` : `美式 · 英作 ${counterpart}`;
+  }
+  if (w.us_uk_region === "UK") {
+    return en ? `UK · US: ${counterpart}` : `英式 · 美作 ${counterpart}`;
+  }
+  return en ? `Both · alt: ${counterpart}` : `双体 · 另作 ${counterpart}`;
 }
 
 function appendMetaTags(parent, w, compact = false) {
@@ -1492,26 +1526,20 @@ function appendMetaTags(parent, w, compact = false) {
     const tag = document.createElement("span");
     tag.className = w.us_uk_type === "grammar" ? "tag tag-grammar" : "tag tag-variant";
     const isInspect = state.filter.spelling.startsWith("US_UK");
-    const fullTip = [w.us_uk_pair, w.us_uk_note].filter(Boolean).join(" · ");
+    const noteText = getUsUkNoteText(w, en);
+    const pillText = formatUsUkPill(w, en);
+    const fullTip = [pillText, noteText].filter(Boolean).join(" · ");
     tag.title = fullTip;
-    const counterpart = getUsUkCounterpart(w);
-    if (isInspect && counterpart) {
-      const regPrefix = w.us_uk_region === "US"
-        ? (en ? "US ↔ " : "美 ↔ ")
-        : w.us_uk_region === "UK"
-          ? (en ? "UK ↔ " : "英 ↔ ")
-          : "↔ ";
-      tag.textContent = `${regPrefix}${counterpart}`;
-    } else {
-      tag.textContent = w.us_uk_type === "grammar" ? (en ? "Grammar" : "语法") : (en ? "US/UK" : "英美");
-    }
+    tag.textContent = isInspect
+      ? pillText
+      : (w.us_uk_type === "grammar" ? (en ? "Grammar" : "语法") : (en ? "US/UK" : "英美"));
     parent.appendChild(tag);
 
     // In Table View only, show concise grammar/semantic/style explanation next to the pill (with graceful ellipsis)
-    if (!compact && isInspect && w.us_uk_note && w.us_uk_type !== "spelling") {
+    if (!compact && isInspect && noteText && w.us_uk_type !== "spelling") {
       const note = document.createElement("span");
       note.className = "cell-note-inline";
-      note.textContent = w.us_uk_note;
+      note.textContent = noteText;
       note.title = fullTip;
       parent.appendChild(note);
     }
