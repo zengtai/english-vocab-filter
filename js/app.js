@@ -21,6 +21,7 @@ import {
   normalizeFontScale,
   normalizeWordRecord,
   orderAndFormatWords,
+  resolveIrrForms,
   selectExportSlice,
   serializeWords,
   validateInputs,
@@ -1543,22 +1544,66 @@ function renderOverviewCharts() {
   frag1.appendChild(cRight);
   tab1.replaceChildren(frag1);
 
-  // Tab 2: US/UK
+  // Tab 2: US/UK (or Dual-Form & US/UK Inflection Breakdown for Irregular Verbs deck)
   const tab2 = document.getElementById("overviewTab2");
-  const usUk = recs.filter((r) => r.is_us_uk);
-  const tc = { spelling: 0, style: 0, semantic: 0, grammar: 0 };
-  usUk.forEach((r) => { if (tc[r.us_uk_type] !== undefined) tc[r.us_uk_type]++; });
-  const base = Math.max(1, usUk.length);
   const frag2 = document.createDocumentFragment();
-  const t2 = document.createElement("div");
-  t2.className = "viz-title";
-  t2.innerHTML = `${en ? "US / UK Spelling & Grammar Layers" : "英美拼写与语法分层"} <span class="sub">${en ? `${usUk.length} words` : `共 ${usUk.length} 词`}</span>`;
-  frag2.appendChild(t2);
   const wUnit = en ? "" : " 词";
-  frag2.appendChild(makeBarRow(en ? "Pure Spelling (color / colour)" : "纯拼写变体（同义同词性）", `${tc.spelling}${wUnit}`, (tc.spelling / base) * 100));
-  frag2.appendChild(makeBarRow(en ? "Style / Usage (toward / towards)" : "风格 / 习惯变体", `${tc.style}${wUnit}`, (tc.style / base) * 100));
-  frag2.appendChild(makeBarRow(en ? "Semantic Split (check / cheque)" : "语义语境分化", `${tc.semantic}${wUnit}`, (tc.semantic / base) * 100));
-  frag2.appendChild(makeBarRow(en ? "Grammar Split (practice / practise)" : "词性语法区分（n. / v.）", `${tc.grammar}${wUnit}`, (tc.grammar / base) * 100, "muted"));
+  if (deck.isIrregularDeck) {
+    const dualRecs = recs.filter((r) => (r.irr_past || "").includes("/") || (r.irr_pp || "").includes("/"));
+    let regionalCnt = 0;
+    let grammarCnt = 0;
+    let nuanceCnt = 0;
+    dualRecs.forEach((r) => {
+      if ((r.word || "").toLowerCase() === "be") {
+        grammarCnt++;
+      } else {
+        const us = resolveIrrForms(r, "us");
+        const uk = resolveIrrForms(r, "uk");
+        if (us.past !== uk.past || us.pp !== uk.pp) regionalCnt++;
+        else nuanceCnt++;
+      }
+    });
+    const dBase = Math.max(1, dualRecs.length);
+    const t2 = document.createElement("div");
+    t2.className = "viz-title";
+    t2.innerHTML = `${en ? "Dual-Form & US / UK Inflection Variants" : "双形态与英美变体分布"} <span class="sub">${en ? `${dualRecs.length} verbs` : `共 ${dualRecs.length} 词`}</span>`;
+    frag2.appendChild(t2);
+    frag2.appendChild(makeBarRow(
+      en ? "US / UK Preference (burned/burnt, gotten/got, sawed/sawn)" : "明确英美高频偏好（burned/burnt、gotten/got、sawed/sawn 等）",
+      `${regionalCnt}${wUnit}`,
+      (regionalCnt / dBase) * 100
+    ));
+    frag2.appendChild(makeBarRow(
+      en ? "Semantic / Usage Nuance (borne/born, lit/lighted, mowed/mown)" : "语义 / 语境双形态（borne/born、lit/lighted、mowed/mown 等）",
+      `${nuanceCnt}${wUnit}`,
+      (nuanceCnt / dBase) * 100
+    ));
+    frag2.appendChild(makeBarRow(
+      en ? "Grammatical Number Split (be: was / were)" : "语法单复数分工（be：was / were）",
+      `${grammarCnt}${wUnit}`,
+      (grammarCnt / dBase) * 100,
+      "muted"
+    ));
+    const irrSpNote = document.createElement("div");
+    irrSpNote.className = "notice-takeaway";
+    irrSpNote.textContent = en
+      ? `Note: All ${recs.length} base verb headwords share identical US & UK spelling (0 headword differences); regional differences appear in the past/participle inflections above.`
+      : `说明：全部 ${recs.length} 个不规则动词的原形词头在美式与英式中拼写完全通用（0 词头差异），英美偏好体现在上述过去式 / 过去分词变体中。`;
+    frag2.appendChild(irrSpNote);
+  } else {
+    const usUk = recs.filter((r) => r.is_us_uk);
+    const tc = { spelling: 0, style: 0, semantic: 0, grammar: 0 };
+    usUk.forEach((r) => { if (tc[r.us_uk_type] !== undefined) tc[r.us_uk_type]++; });
+    const base = Math.max(1, usUk.length);
+    const t2 = document.createElement("div");
+    t2.className = "viz-title";
+    t2.innerHTML = `${en ? "US / UK Spelling & Grammar Layers" : "英美拼写与语法分层"} <span class="sub">${en ? `${usUk.length} words` : `共 ${usUk.length} 词`}</span>`;
+    frag2.appendChild(t2);
+    frag2.appendChild(makeBarRow(en ? "Pure Spelling (color / colour)" : "纯拼写变体（同义同词性）", `${tc.spelling}${wUnit}`, (tc.spelling / base) * 100));
+    frag2.appendChild(makeBarRow(en ? "Style / Usage (toward / towards)" : "风格 / 习惯变体", `${tc.style}${wUnit}`, (tc.style / base) * 100));
+    frag2.appendChild(makeBarRow(en ? "Semantic Split (check / cheque)" : "语义语境分化", `${tc.semantic}${wUnit}`, (tc.semantic / base) * 100));
+    frag2.appendChild(makeBarRow(en ? "Grammar Split (practice / practise)" : "词性语法区分（n. / v.）", `${tc.grammar}${wUnit}`, (tc.grammar / base) * 100, "muted"));
+  }
   tab2.replaceChildren(frag2);
 
   // Tab 3: Symbols
