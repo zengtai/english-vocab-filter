@@ -25,9 +25,9 @@ import {
   selectExportSlice,
   serializeWords,
   validateInputs,
-} from "./core.js?v=2.5.5";
-import { initThemeSwitcher } from "./themes.js?v=2.5.5";
-import { createPracticeController } from "./practice.js?v=2.5.5";
+} from "./core.js?v=2.5.6";
+import { initThemeSwitcher } from "./themes.js?v=2.5.6";
+import { createPracticeController, loadDeckDict, speakText } from "./practice.js?v=2.5.6";
 import {
   applyStaticI18n,
   getDefaultDeckId,
@@ -41,11 +41,11 @@ import {
   tAffixLabel,
   tDeckMeta,
   tTopic,
-} from "./i18n.js?v=2.5.5";
+} from "./i18n.js?v=2.5.6";
 
 const GITHUB_REPO_URL = "https://github.com/zengtai/english-vocab-filter";
-const APP_VERSION = "v2.5.5";
-const DATA_VERSION = "2.5.5";
+const APP_VERSION = "v2.5.6";
+const DATA_VERSION = "2.5.6";
 const STORAGE_KEY = "evf_state_v2";
 const SCHEMES_KEY = "evf_schemes_v2";
 const SECTIONS_KEY = "evf_sections_v2";
@@ -1203,21 +1203,38 @@ function syncPreviewStageMetrics() {
   return stageH;
 }
 
+let activeCardDict = {};
+let activeCardDictDeckId = "";
+let cardDictLoadingDeckId = "";
+
+function ensureCardDictLoaded(deckId) {
+  if (!deckId || activeCardDictDeckId === deckId || cardDictLoadingDeckId === deckId) return;
+  cardDictLoadingDeckId = deckId;
+  loadDeckDict(deckId, DATA_VERSION).then((data) => {
+    if (cardDictLoadingDeckId === deckId) cardDictLoadingDeckId = "";
+    activeCardDict = data || {};
+    activeCardDictDeckId = deckId;
+    if (state.ui.viewMode === "grid" && state.library.id === deckId) {
+      renderPreview();
+    }
+  });
+}
+
 function getGridLayoutMetrics(stageH) {
   const fontScale = parseFloat(state.ui.fontScale) || 1;
   const isMobile = window.innerWidth < 960;
-  const cardH = Math.ceil((window.innerHeight <= 780 ? 60 : 66) * fontScale);
-  const gap = 10;
+  const cardH = Math.ceil((window.innerHeight <= 780 ? 102 : 112) * fontScale);
+  const gap = 12;
   const padTop = 14;
   if (isMobile) {
-    return { cols: 2, rows: 12, cardH, pageSize: 24 };
+    return { cols: 2, rows: 8, cardH, pageSize: 16 };
   }
   const container = document.getElementById("previewContent");
   const containerW = (container && container.clientWidth) ? container.clientWidth : 860;
-  const minCardW = Math.round(205 * fontScale);
+  const minCardW = Math.round(240 * fontScale);
   const cols = Math.max(2, Math.floor((containerW + gap) / (minCardW + gap)));
   const pagerReserve = 40;
-  const effectiveH = Math.max(180, (stageH || lastComputedStageH) - pagerReserve);
+  const effectiveH = Math.max(220, (stageH || lastComputedStageH) - pagerReserve);
   const rows = Math.max(2, Math.floor((effectiveH - padTop + gap) / (cardH + gap)));
   return { cols, rows, cardH, pageSize: cols * rows };
 }
@@ -1409,8 +1426,13 @@ function renderPreview() {
     return;
   }
 
-  // Grid View (fixed rows & columns matching stageH so vertical overflow never happens)
+  // Grid View (Rich Flashcard Layout: Word + POS/Level, Audio + IPA, Meaning, Meta Tags)
   const isIrrDeck = Boolean(state.library.meta?.isIrregularDeck);
+  const deckId = state.library.id;
+  ensureCardDictLoaded(deckId);
+  const dictMap = activeCardDictDeckId === deckId ? activeCardDict : {};
+  const cardAccent = deckId === "oxford5000_uk" ? "uk" : "us";
+  const enUi = isEn();
   const gridMetrics = getGridLayoutMetrics(stageH);
   const grid = document.createElement("div");
   grid.className = "word-grid";
@@ -1423,8 +1445,10 @@ function renderPreview() {
     chip.className = "word-chip";
     chip.dataset.copyWord = w.word;
     chip.title = w.is_irregular
-      ? (isEn() ? `${w.word} → ${w.irr_past} → ${w.irr_pp} (click to copy)` : `${w.word} → ${w.irr_past} → ${w.irr_pp}（点击复制）`)
-      : (isEn() ? `${w.word} (click to copy)` : `${w.word}（点击复制）`);
+      ? (enUi ? `${w.word} → ${w.irr_past} → ${w.irr_pp} (click to copy)` : `${w.word} → ${w.irr_past} → ${w.irr_pp}（点击复制）`)
+      : (enUi ? `${w.word} (click to copy)` : `${w.word}（点击复制）`);
+
+    // Row 1: Word + POS & Level
     const topRow = document.createElement("div");
     topRow.className = "word-chip-top";
 
@@ -1446,9 +1470,49 @@ function renderPreview() {
     lvlTag.textContent = w.level;
     topRight.appendChild(lvlTag);
     topRow.appendChild(topRight);
-
     chip.appendChild(topRow);
 
+    // Row 2: Speak Audio Button + IPA
+    const entry = dictMap[w.word.toLowerCase()] || null;
+    const s0 = entry?.senses?.[0] || null;
+    const ipaText = entry
+      ? (cardAccent === "uk" ? (s0?.uk || entry.uk || entry.us) : (s0?.us || entry.us || entry.uk)) || ""
+      : "";
+
+    const phonRow = document.createElement("div");
+    phonRow.className = "word-chip-phon";
+
+    const speakBtn = document.createElement("button");
+    speakBtn.type = "button";
+    speakBtn.className = "card-speak-btn";
+    speakBtn.title = enUi ? `Pronounce "${w.word}" (${cardAccent.toUpperCase()})` : `播放发音 (${cardAccent === "uk" ? "英音" : "美音"})`;
+    speakBtn.setAttribute("aria-label", speakBtn.title);
+    speakBtn.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
+    speakBtn.onclick = (e) => {
+      e.stopPropagation();
+      const baseForm = entry?.forms?.base;
+      const audOpts = baseForm?.audio ? { audioSlug: baseForm.audio, fallbackText: baseForm.audioFallback || w.word } : {};
+      speakText(w.word, cardAccent, audOpts);
+    };
+    phonRow.appendChild(speakBtn);
+
+    if (ipaText) {
+      const ipaEl = document.createElement("span");
+      ipaEl.className = "card-ipa";
+      ipaEl.textContent = ipaText;
+      phonRow.appendChild(ipaEl);
+    }
+    chip.appendChild(phonRow);
+
+    // Row 3: Concise 1-line Meaning
+    const defText = s0 ? (enUi ? (s0.en || s0.zh || "") : (s0.zh || s0.en || "")) : "";
+    const defRow = document.createElement("div");
+    defRow.className = "word-chip-def";
+    defRow.textContent = defText || (activeCardDictDeckId !== deckId ? "…" : "");
+    if (defText) defRow.title = defText;
+    chip.appendChild(defRow);
+
+    // Row 4: Meta annotations (freq, US/UK, irregular forms, symbol)
     const tagsWrap = document.createElement("div");
     tagsWrap.className = "word-chip-tags";
 
@@ -1460,7 +1524,6 @@ function renderPreview() {
     }
 
     appendMetaTags(tagsWrap, w, true);
-
     chip.appendChild(tagsWrap);
     grid.appendChild(chip);
   });

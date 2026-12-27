@@ -1815,26 +1815,26 @@ details:not([open]) > summary .chevron {
 /* Grid View (Strict Uniform Multi-Column Notion Cards · Guaranteed Zero Overflow) */
 .word-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
   padding-top: 14px;
 }
 
 .word-chip {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 8px 11px;
-  height: var(--grid-card-h, 66px);
-  font-size: 0.92rem;
+  border-radius: 8px;
+  padding: 10px 12px;
+  height: var(--grid-card-h, 112px);
+  font-size: 0.94rem;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 4px;
   min-width: 0;
   overflow: hidden;
   cursor: pointer;
-  transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .word-chip:hover {
@@ -1856,6 +1856,7 @@ details:not([open]) > summary .chevron {
 }
 
 .word-chip .word-text {
+  font-size: 0.98rem;
   font-weight: 700;
   font-family: var(--font-mono);
   white-space: nowrap;
@@ -1873,17 +1874,69 @@ details:not([open]) > summary .chevron {
   flex-shrink: 0;
 }
 
+.word-chip-phon {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 20px;
+}
+
+.card-speak-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: var(--panel-subtle);
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.card-speak-btn .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.card-speak-btn:hover {
+  color: var(--accent);
+  background: var(--accent-dim);
+  border-color: var(--accent);
+}
+
+.card-ipa {
+  font-size: 0.76rem;
+  font-family: var(--font-mono);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.word-chip-def {
+  font-size: 0.78rem;
+  color: var(--text-secondary, var(--muted));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 1.15em;
+  line-height: 1.3;
+}
+
 .word-chip-tags {
   display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
   width: 100%;
+  min-height: 20px;
   overflow: hidden;
-}
-
-.word-chip-tags:empty {
-  display: none;
 }
 
 .word-chip-tags .tag {
