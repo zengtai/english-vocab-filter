@@ -1501,7 +1501,7 @@ function appendMetaTags(parent, w, compact = false) {
         : w.us_uk_region === "UK"
           ? (en ? "UK ↔ " : "英 ↔ ")
           : "↔ ";
-      tag.textContent = compact ? `↔ ${counterpart}` : `${regPrefix}${counterpart}`;
+      tag.textContent = `${regPrefix}${counterpart}`;
     } else {
       tag.textContent = w.us_uk_type === "grammar" ? (en ? "Grammar" : "语法") : (en ? "US/UK" : "英美");
     }
