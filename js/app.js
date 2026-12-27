@@ -1395,7 +1395,7 @@ function renderPreview() {
           metaWrap.appendChild(dt);
         });
       }
-      appendMetaTags(metaWrap, w);
+      appendMetaTags(metaWrap, w, false);
       const tagTexts = Array.from(metaWrap.children).map((el) => el.title || el.textContent).filter(Boolean);
       if (tagTexts.length) metaWrap.title = tagTexts.join(" · ");
       tdMeta.appendChild(metaWrap);
@@ -1445,7 +1445,7 @@ function renderPreview() {
       tagsWrap.appendChild(posTag);
     }
 
-    appendMetaTags(tagsWrap, w);
+    appendMetaTags(tagsWrap, w, true);
 
     const lvlTag = document.createElement("span");
     lvlTag.className = "tag tag-lvl";
@@ -1458,7 +1458,23 @@ function renderPreview() {
   container.replaceChildren(grid);
 }
 
-function appendMetaTags(parent, w) {
+function getUsUkCounterpart(w) {
+  const pair = (w.us_uk_pair || "").trim();
+  if (!pair) return "";
+  const wl = (w.word || "").toLowerCase();
+  if (pair.includes(" / ")) {
+    const parts = pair.split(" / ").map((s) => s.trim()).filter(Boolean);
+    const other = parts.find((p) => p.toLowerCase() !== wl);
+    if (other) return other;
+  }
+  const lowerPair = pair.toLowerCase();
+  if (lowerPair.startsWith(wl + " ")) {
+    return pair.slice(wl.length).trim().replace(/^\(|\)$/g, "");
+  }
+  return pair;
+}
+
+function appendMetaTags(parent, w, compact = false) {
   const en = isEn();
   if (w.freq_tier === "core" || w.freq_tier === "rare") {
     const f = document.createElement("span");
@@ -1471,11 +1487,29 @@ function appendMetaTags(parent, w) {
     const tag = document.createElement("span");
     tag.className = w.us_uk_type === "grammar" ? "tag tag-grammar" : "tag tag-variant";
     const isInspect = state.filter.spelling.startsWith("US_UK");
-    tag.title = [w.us_uk_pair, w.us_uk_note].filter(Boolean).join(" · ");
-    tag.textContent = isInspect && w.us_uk_pair
-      ? `${w.us_uk_pair}${w.us_uk_note ? " · " + w.us_uk_note : ""}`
-      : (w.us_uk_type === "grammar" ? (en ? "Grammar" : "语法") : (en ? "US/UK" : "英美"));
+    const fullTip = [w.us_uk_pair, w.us_uk_note].filter(Boolean).join(" · ");
+    tag.title = fullTip;
+    const counterpart = getUsUkCounterpart(w);
+    if (isInspect && counterpart) {
+      const regPrefix = w.us_uk_region === "US"
+        ? (en ? "US ↔ " : "美 ↔ ")
+        : w.us_uk_region === "UK"
+          ? (en ? "UK ↔ " : "英 ↔ ")
+          : "↔ ";
+      tag.textContent = compact ? `↔ ${counterpart}` : `${regPrefix}${counterpart}`;
+    } else {
+      tag.textContent = w.us_uk_type === "grammar" ? (en ? "Grammar" : "语法") : (en ? "US/UK" : "英美");
+    }
     parent.appendChild(tag);
+
+    // In Table View only, show concise grammar/semantic/style explanation next to the pill (with graceful ellipsis)
+    if (!compact && isInspect && w.us_uk_note && w.us_uk_type !== "spelling") {
+      const note = document.createElement("span");
+      note.className = "cell-note-inline";
+      note.textContent = w.us_uk_note;
+      note.title = fullTip;
+      parent.appendChild(note);
+    }
   }
   if (w.has_symbol) {
     const s = document.createElement("span");

@@ -1717,7 +1717,33 @@ details:not([open]) > summary .chevron {
   flex-wrap: nowrap;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   overflow: hidden;
+}
+
+.cell-tags .tag {
+  flex-shrink: 0;
+}
+
+.cell-tags .tag-variant,
+.cell-tags .tag-grammar {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-block;
+}
+
+.cell-note-inline {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-left: 2px;
 }
 
 .word-table th {
@@ -1827,14 +1853,31 @@ details:not([open]) > summary .chevron {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: 68px;
 }
 
 .word-chip-tags {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 62%;
+  overflow: hidden;
+}
+
+.word-chip-tags .tag {
   flex-shrink: 0;
+}
+
+.word-chip-tags .tag-variant,
+.word-chip-tags .tag-grammar {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-block;
 }
 
 /* Notion Borderless Pastel Property Tags */
