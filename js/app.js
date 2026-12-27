@@ -45,7 +45,7 @@ import {
 
 const GITHUB_REPO_URL = "https://github.com/zengtai/english-vocab-filter";
 const APP_VERSION = "v2.5.7";
-const DATA_VERSION = "2.5.7";
+const DATA_VERSION = "2.5.7.1";
 const STORAGE_KEY = "evf_state_v2";
 const SCHEMES_KEY = "evf_schemes_v2";
 const SECTIONS_KEY = "evf_sections_v2";
@@ -1495,7 +1495,9 @@ function renderPreview() {
     speakBtn.onclick = (e) => {
       e.stopPropagation();
       const baseForm = entry?.forms?.base;
-      const audOpts = baseForm?.audio ? { audioSlug: baseForm.audio, fallbackText: baseForm.audioFallback || w.word } : {};
+      const customSlug = baseForm?.audio || s0?.audio || "";
+      const fallbackText = baseForm?.audioFallback || s0?.audioFallback || w.word;
+      const audOpts = customSlug ? { audioSlug: customSlug, fallbackText } : {};
       speakText(w.word, cardAccent, audOpts);
     };
     phonRow.appendChild(speakBtn);

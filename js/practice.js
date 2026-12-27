@@ -499,10 +499,19 @@ export function createPracticeController({ getDataVersion, onClose }) {
     return queue[qIdx]?.rec?.word || "";
   }
 
-  function getAudioSpecForStep(rec, stepObj) {
+  function getAudioSpecForStep(rec, stepObj, senseIdx = 0) {
     if (!rec) return { text: "", opts: {} };
-    if (!isIrrMode() || !stepObj) return { text: rec.word, opts: {} };
     const dictEntry = dictData[rec.word.toLowerCase()] || {};
+    if (!isIrrMode() || !stepObj) {
+      const senses = Array.isArray(dictEntry.senses) ? dictEntry.senses : [];
+      const activeSense = senses.length ? senses[senseIdx % senses.length] : null;
+      const audioSlug = activeSense?.audio || "";
+      const fallbackText = activeSense?.audioFallback || rec.word;
+      return {
+        text: rec.word,
+        opts: audioSlug ? { audioSlug, fallbackText } : {},
+      };
+    }
     const formObj = dictEntry.forms?.[stepObj.key];
     const tl = (stepObj.target || "").toLowerCase();
     const audioSlug = formObj?.audioMap?.[tl] || formObj?.audio || "";
@@ -516,7 +525,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
   function speakActiveTarget() {
     const item = queue[qIdx];
     if (!item) return;
-    const spec = getAudioSpecForStep(item.rec, irrSteps[irrStepIdx]);
+    const spec = getAudioSpecForStep(item.rec, irrSteps[irrStepIdx], item.senseIdx || 0);
     if (spec.text) speakText(spec.text, prefs.accent, spec.opts);
   }
 
@@ -921,6 +930,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
         b.onclick = () => {
           item.senseIdx = i;
           renderStage();
+          if (dictEntry.heteronym) speakActiveTarget();
         };
         sFrag.appendChild(b);
       });
@@ -1158,6 +1168,8 @@ export function createPracticeController({ getDataVersion, onClose }) {
       e.preventDefault();
       item.senseIdx += 1;
       renderStage();
+      const dEntry = dictData[item.rec.word.toLowerCase()];
+      if (dEntry?.heteronym) speakActiveTarget();
       return;
     }
 

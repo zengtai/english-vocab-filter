@@ -260,15 +260,15 @@ FORM_IPA: dict[str, tuple[str, str]] = {
 # <word>.mp3 on a general vocabulary CDN would play a different pronunciation.
 # Format: (base_lower, tense_key, form_lower) -> (audio_slug, optional_fallback_word)
 HOMOGRAPH_AUDIO: dict[tuple[str, str, str], tuple[str, str]] = {
-    ("read", "past", "read"): ("read_past", "red"),
-    ("read", "pp", "read"): ("read_past", "red"),
-    ("wind", "base", "wind"): ("wind_v", ""),
-    ("wind", "past", "wound"): ("wound_past", ""),
-    ("wind", "pp", "wound"): ("wound_past", ""),
-    ("tear", "base", "tear"): ("tear_v", ""),
-    ("dive", "past", "dove"): ("dove_past", ""),
-    ("learn", "past", "learned"): ("learned_past", ""),
-    ("learn", "pp", "learned"): ("learned_past", ""),
+    ("read", "past", "read"): ("read__past", "red"),
+    ("read", "pp", "read"): ("read__past", "red"),
+    ("wind", "base", "wind"): ("wind__v", ""),
+    ("wind", "past", "wound"): ("wound__past", ""),
+    ("wind", "pp", "wound"): ("wound__past", ""),
+    ("tear", "base", "tear"): ("tear__v", ""),
+    ("dive", "past", "dove"): ("dove__past", ""),
+    ("learn", "past", "learned"): ("learned__past", ""),
+    ("learn", "pp", "learned"): ("learned__past", ""),
 }
 
 # Explicit verb-sense IPA override keys for homograph forms
