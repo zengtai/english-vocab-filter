@@ -1829,7 +1829,7 @@ details:not([open]) > summary .chevron {
   font-size: 0.92rem;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
   gap: 6px;
   min-width: 0;
   overflow: hidden;
@@ -1866,7 +1866,10 @@ details:not([open]) > summary .chevron {
   line-height: 1.25;
 }
 
-.word-chip-top .tag-lvl {
+.word-chip-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -1877,6 +1880,10 @@ details:not([open]) > summary .chevron {
   min-width: 0;
   width: 100%;
   overflow: hidden;
+}
+
+.word-chip-tags:empty {
+  display: none;
 }
 
 .word-chip-tags .tag {

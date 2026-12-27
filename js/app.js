@@ -1433,10 +1433,19 @@ function renderPreview() {
     wt.textContent = w.word;
     topRow.appendChild(wt);
 
+    const topRight = document.createElement("span");
+    topRight.className = "word-chip-top-right";
+    if (!isIrrDeck && w.pos.length) {
+      const posTag = document.createElement("span");
+      posTag.className = "tag tag-pos";
+      posTag.textContent = w.pos.join("/");
+      topRight.appendChild(posTag);
+    }
     const lvlTag = document.createElement("span");
     lvlTag.className = "tag tag-lvl";
     lvlTag.textContent = w.level;
-    topRow.appendChild(lvlTag);
+    topRight.appendChild(lvlTag);
+    topRow.appendChild(topRight);
 
     chip.appendChild(topRow);
 
@@ -1448,11 +1457,6 @@ function renderPreview() {
       formTag.className = "tag tag-irr";
       formTag.textContent = w.irr_past === w.irr_pp ? w.irr_past : `${w.irr_past} / ${w.irr_pp}`;
       tagsWrap.appendChild(formTag);
-    } else if (w.pos.length) {
-      const posTag = document.createElement("span");
-      posTag.className = "tag tag-pos";
-      posTag.textContent = w.pos.join("/");
-      tagsWrap.appendChild(posTag);
     }
 
     appendMetaTags(tagsWrap, w, true);
