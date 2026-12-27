@@ -1825,11 +1825,11 @@ details:not([open]) > summary .chevron {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 10px 12px;
-  height: var(--grid-card-h, 112px);
+  height: var(--grid-card-h, 118px);
   font-size: 0.94rem;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 4px;
   min-width: 0;
   overflow: hidden;
@@ -1936,6 +1936,8 @@ details:not([open]) > summary .chevron {
   min-width: 0;
   width: 100%;
   min-height: 20px;
+  margin-top: auto;
+  padding-top: 6px;
   overflow: hidden;
 }
 

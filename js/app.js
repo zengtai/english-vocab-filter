@@ -1223,7 +1223,7 @@ function ensureCardDictLoaded(deckId) {
 function getGridLayoutMetrics(stageH) {
   const fontScale = parseFloat(state.ui.fontScale) || 1;
   const isMobile = window.innerWidth < 960;
-  const cardH = Math.ceil((window.innerHeight <= 780 ? 102 : 112) * fontScale);
+  const cardH = Math.ceil((window.innerHeight <= 780 ? 108 : 118) * fontScale);
   const gap = 12;
   const padTop = 14;
   if (isMobile) {
