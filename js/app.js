@@ -1206,15 +1206,15 @@ function syncPreviewStageMetrics() {
 function getGridLayoutMetrics(stageH) {
   const fontScale = parseFloat(state.ui.fontScale) || 1;
   const isMobile = window.innerWidth < 960;
-  const cardH = Math.ceil((window.innerHeight <= 780 ? 38 : 42) * fontScale);
+  const cardH = Math.ceil((window.innerHeight <= 780 ? 60 : 66) * fontScale);
   const gap = 10;
   const padTop = 14;
   if (isMobile) {
-    return { cols: 2, rows: 15, cardH, pageSize: 30 };
+    return { cols: 2, rows: 12, cardH, pageSize: 24 };
   }
   const container = document.getElementById("previewContent");
   const containerW = (container && container.clientWidth) ? container.clientWidth : 860;
-  const minCardW = Math.round(235 * fontScale);
+  const minCardW = Math.round(205 * fontScale);
   const cols = Math.max(2, Math.floor((containerW + gap) / (minCardW + gap)));
   const pagerReserve = 40;
   const effectiveH = Math.max(180, (stageH || lastComputedStageH) - pagerReserve);
@@ -1425,12 +1425,22 @@ function renderPreview() {
     chip.title = w.is_irregular
       ? (isEn() ? `${w.word} → ${w.irr_past} → ${w.irr_pp} (click to copy)` : `${w.word} → ${w.irr_past} → ${w.irr_pp}（点击复制）`)
       : (isEn() ? `${w.word} (click to copy)` : `${w.word}（点击复制）`);
+    const topRow = document.createElement("div");
+    topRow.className = "word-chip-top";
+
     const wt = document.createElement("span");
     wt.className = "word-text";
     wt.textContent = w.word;
-    chip.appendChild(wt);
+    topRow.appendChild(wt);
 
-    const tagsWrap = document.createElement("span");
+    const lvlTag = document.createElement("span");
+    lvlTag.className = "tag tag-lvl";
+    lvlTag.textContent = w.level;
+    topRow.appendChild(lvlTag);
+
+    chip.appendChild(topRow);
+
+    const tagsWrap = document.createElement("div");
     tagsWrap.className = "word-chip-tags";
 
     if (isIrrDeck) {
@@ -1438,7 +1448,7 @@ function renderPreview() {
       formTag.className = "tag tag-irr";
       formTag.textContent = w.irr_past === w.irr_pp ? w.irr_past : `${w.irr_past} / ${w.irr_pp}`;
       tagsWrap.appendChild(formTag);
-    } else {
+    } else if (w.pos.length) {
       const posTag = document.createElement("span");
       posTag.className = "tag tag-pos";
       posTag.textContent = w.pos.join("/");
@@ -1446,11 +1456,6 @@ function renderPreview() {
     }
 
     appendMetaTags(tagsWrap, w, true);
-
-    const lvlTag = document.createElement("span");
-    lvlTag.className = "tag tag-lvl";
-    lvlTag.textContent = w.level;
-    tagsWrap.appendChild(lvlTag);
 
     chip.appendChild(tagsWrap);
     grid.appendChild(chip);
