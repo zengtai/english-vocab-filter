@@ -25,6 +25,7 @@ from wordfreq import word_frequency, zipf_frequency
 
 from pipeline.irregular_verbs import assign_irregular_verbs
 from pipeline.affix_tagger import assign_affixes
+from pipeline.us_uk_tagger import enrich_us_uk_fields
 
 for _pkg in ("wordnet", "omw-1.4"):
     try:
@@ -405,6 +406,8 @@ def enrich_records(
     assign_zipf_tiers(enriched_map.values())
     # 标注英语不规则动词及其过去式/过去分词/规律分型
     assign_irregular_verbs(enriched_map.values())
+    # 补全通用英美拼写变体（-ize/-ise, -or/-our, -er/-re, -ll- 等）
+    enrich_us_uk_fields(list(enriched_map.values()))
     # 标注真词缀形态学标签（词干校验 + 词性门禁 + 古典词根）
     assign_affixes(list(enriched_map.values()))
 
