@@ -25,9 +25,9 @@ import {
   selectExportSlice,
   serializeWords,
   validateInputs,
-} from "./core.js?v=2.5.9";
-import { initThemeSwitcher } from "./themes.js?v=2.5.9";
-import { createPracticeController, loadDeckDict, speakText } from "./practice.js?v=2.5.9";
+} from "./core.js?v=2.6.0";
+import { initThemeSwitcher } from "./themes.js?v=2.6.0";
+import { createPracticeController, loadDeckDict, speakText } from "./practice.js?v=2.6.0";
 import {
   applyStaticI18n,
   getDefaultDeckId,
@@ -41,11 +41,11 @@ import {
   tAffixLabel,
   tDeckMeta,
   tTopic,
-} from "./i18n.js?v=2.5.9";
+} from "./i18n.js?v=2.6.0";
 
 const GITHUB_REPO_URL = "https://github.com/zengtai/english-vocab-filter";
-const APP_VERSION = "v2.5.9";
-const DATA_VERSION = "2.5.9";
+const APP_VERSION = "v2.6.0";
+const DATA_VERSION = "2.6.0";
 const STORAGE_KEY = "evf_state_v2";
 const SCHEMES_KEY = "evf_schemes_v2";
 const SECTIONS_KEY = "evf_sections_v2";
@@ -842,9 +842,10 @@ function updateOptionCounts(pool, compiledCache) {
     if (c) c.textContent = (lvlCounts[btn.dataset.level] ?? 0).toLocaleString();
   });
 
-  // POS
+  // POS (driven dynamically from POS_DEFS so all 8 classes stay in sync)
   const posBase = pool.filter((w) => matchWord(w, state.filter, "pos", compiledCache));
-  const posCounts = { ALL: posBase.length, "n.": 0, "v.": 0, "adj.": 0, "adv.": 0, other: 0 };
+  const posCounts = { ALL: posBase.length };
+  POS_DEFS.forEach((d) => { posCounts[d.value] = 0; });
   posBase.forEach((w) => w.pos.forEach((p) => { if (posCounts[p] !== undefined) posCounts[p]++; }));
   document.querySelectorAll("#posFilterGroup .pos-pill").forEach((btn) => {
     const c = btn.querySelector(".cnt");
@@ -1515,8 +1516,11 @@ function renderPreview() {
     }
     chip.appendChild(phonRow);
 
-    // Row 3: Concise 1-line Meaning (with shimmer skeleton while dict loads)
-    const defText = s0 ? (enUi ? (s0.en || s0.zh || "") : (s0.zh || s0.en || "")) : "";
+    // Row 3: Concise 1-line Meaning (strictly never leak Chinese in EN UI)
+    const sensesArr = Array.isArray(entry?.senses) ? entry.senses : [];
+    const defText = enUi
+      ? (sensesArr.find((s) => s?.en)?.en || "")
+      : (s0?.zh || sensesArr.find((s) => s?.zh)?.zh || s0?.en || "");
     const defRow = document.createElement("div");
     defRow.className = "word-chip-def";
     if (isDictLoading) {

@@ -7,8 +7,8 @@
  * - Balanced group partitioning, full keyboard summary shortcuts, KeySeki CDN audio
  */
 
-import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.9";
-import { isEn } from "./i18n.js?v=2.5.9";
+import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.6.0";
+import { isEn } from "./i18n.js?v=2.6.0";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
 const AUDIO_CDN_BASE = "https://audio.keyseki.com/v3";
@@ -999,8 +999,9 @@ export function createPracticeController({ getDataVersion, onClose }) {
     if (en) {
       zhEl.hidden = true;
       enToggleBtn.hidden = true;
-      enRow.hidden = !activeSense.en;
-      enEl.textContent = activeSense.en || activeSense.zh || "";
+      const enDef = activeSense.en || senses.find((s) => s?.en)?.en || "";
+      enRow.hidden = !enDef;
+      enEl.textContent = enDef;
     } else {
       zhEl.hidden = false;
       zhEl.textContent = activeSense.zh || activeSense.en || "（暂无释义）";
@@ -1189,7 +1190,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
         const s0 = d?.senses?.[0];
         const def = isIrrMode()
           ? `${rec.irr_past} → ${rec.irr_pp}`
-          : (en ? (s0?.en || "") : (s0?.zh || s0?.en || ""));
+          : (en ? (s0?.en || d?.senses?.find((s) => s?.en)?.en || "") : (s0?.zh || s0?.en || ""));
         return `<div class="prac-mistake-row"><strong>${escapeHtml(rec.word)}</strong><span class="prac-mistake-def">${escapeHtml(def)}</span><span class="prac-mistake-cnt">${count}×</span></div>`;
       }).join("");
     } else {
@@ -1426,19 +1427,46 @@ export function createPracticeController({ getDataVersion, onClose }) {
     if (document.activeElement && typeof document.activeElement.blur === "function") {
       document.activeElement.blur();
     }
+    clearTimers();
+    const en = isEn();
     deckMeta = meta;
     groups = buildBalancedGroups(words, prefs.groupSize);
     groupIdx = 0;
-    overlay.hidden = false;
-    document.body.classList.add("is-practicing");
 
+    // Immediately sync toolbar language, deck name, and clear stale placeholders BEFORE showing overlay
+    lastToolbarLang = "";
+    lastWordWeight = "";
+    syncToolbarUI();
+    $("pracProgressFill").style.width = "0%";
+    $("pracStageBadge").textContent = en ? "Loading…" : "加载中…";
+    $("pracCounter").textContent = "";
+    $("pracPhonetic").textContent = "";
+    $("pracPosBadge").hidden = true;
+    $("pracPosBadge").textContent = "";
+    $("pracZhDef").hidden = true;
+    $("pracZhDef").textContent = "";
+    $("pracEnDefRow").hidden = true;
+    $("pracEnDef").textContent = "";
+    $("pracEnToggleBtn").hidden = true;
+    $("pracSenseBar").hidden = true;
+    $("pracHetContrast").hidden = true;
+    $("pracHetBadge").hidden = true;
+    $("pracIrrCue").hidden = true;
+    $("pracExampleBox").hidden = true;
+    $("pracTenseBar").hidden = true;
+    $("pracShortcutHint").textContent = "";
     $("pracStageWrap").hidden = false;
+    $("pracStageWrap").classList.toggle("is-irr", Boolean(meta?.isIrregularDeck));
     $("pracSummaryWrap").hidden = true;
     $("pracWordSlots").hidden = false;
     $("pracIrrTrack").hidden = true;
-    $("pracWordSlots").innerHTML = `<span class="prac-loading">${isEn() ? "Loading dictionary & examples…" : "正在加载词典与例句…"}</span>`;
+    $("pracWordSlots").innerHTML = `<span class="prac-loading">${en ? "Loading dictionary & examples…" : "正在加载词典与例句…"}</span>`;
+
+    overlay.hidden = false;
+    document.body.classList.add("is-practicing");
 
     dictData = await loadDeckDict(meta?.id || "cet46", getDataVersion());
+    if (overlay.hidden || deckMeta !== meta) return;
     startRound(groups[0]);
   }
 
