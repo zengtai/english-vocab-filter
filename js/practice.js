@@ -7,8 +7,8 @@
  * - Balanced group partitioning, full keyboard summary shortcuts, KeySeki CDN audio
  */
 
-import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.8";
-import { isEn } from "./i18n.js?v=2.5.8";
+import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.9";
+import { isEn } from "./i18n.js?v=2.5.9";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
 const AUDIO_CDN_BASE = "https://audio.keyseki.com/v3";
@@ -724,38 +724,67 @@ export function createPracticeController({ getDataVersion, onClose }) {
     }
   }
 
+  function getLenTier(maxWordLen, isIrr) {
+    if (isIrr) {
+      if (maxWordLen >= 11) return "xl";
+      if (maxWordLen >= 9) return "lg";
+      if (maxWordLen >= 7) return "md";
+      return "sm";
+    }
+    if (maxWordLen >= 16) return "xl";
+    if (maxWordLen >= 13) return "lg";
+    if (maxWordLen >= 10) return "md";
+    return "sm";
+  }
+
   function renderLetterChars(targetStr, curIdx, hiddenSet, forceVisible = false, allDone = false, collect = null) {
     const frag = document.createDocumentFragment();
+    const hasSpaces = targetStr.includes(" ");
+    let currentGroup = null;
+    const ensureGroup = () => {
+      if (!hasSpaces) return frag;
+      if (!currentGroup) {
+        currentGroup = document.createElement("span");
+        currentGroup.className = "prac-word-group";
+        frag.appendChild(currentGroup);
+      }
+      return currentGroup;
+    };
+
     for (let i = 0; i < targetStr.length; i++) {
       const ch = targetStr[i];
       const sp = document.createElement("span");
       sp.className = "prac-char";
       if (ch === " ") {
+        currentGroup = null;
         sp.classList.add("is-space");
         sp.textContent = "␣";
-      } else if (allDone || i < curIdx) {
-        sp.classList.add("is-done");
-        sp.textContent = ch;
-      } else if (i === curIdx) {
-        sp.classList.add("is-active");
-        const masked = !forceVisible && hiddenSet.has(i) && !peeking;
-        if (masked) {
-          sp.classList.add("is-masked");
-          sp.textContent = "_";
-        } else {
-          sp.textContent = ch;
-        }
+        frag.appendChild(sp);
       } else {
-        const masked = !forceVisible && hiddenSet.has(i) && !peeking;
-        if (masked) {
-          sp.classList.add("is-masked");
-          sp.textContent = "_";
-        } else {
+        if (allDone || i < curIdx) {
+          sp.classList.add("is-done");
           sp.textContent = ch;
+        } else if (i === curIdx) {
+          sp.classList.add("is-active");
+          const masked = !forceVisible && hiddenSet.has(i) && !peeking;
+          if (masked) {
+            sp.classList.add("is-masked");
+            sp.textContent = "_";
+          } else {
+            sp.textContent = ch;
+          }
+        } else {
+          const masked = !forceVisible && hiddenSet.has(i) && !peeking;
+          if (masked) {
+            sp.classList.add("is-masked");
+            sp.textContent = "_";
+          } else {
+            sp.textContent = ch;
+          }
         }
+        ensureGroup().appendChild(sp);
       }
       if (collect) collect.push(sp);
-      frag.appendChild(sp);
     }
     return frag;
   }
@@ -823,12 +852,17 @@ export function createPracticeController({ getDataVersion, onClose }) {
       : `${groupPart}阶段 ${passIdx + 1}/${passes.length} · 第 ${qIdx + 1}/${queue.length} 词${streakPart}`;
 
     // Main word display: standard single word OR Irregular 3-Form Horizontal Track
+    const stageWrap = $("pracStageWrap");
+    stageWrap.classList.toggle("is-irr", irrMode);
     const wordEl = $("pracWordSlots");
     const trackEl = $("pracIrrTrack");
     activeSlotChars = [];
     if (irrMode) {
       wordEl.hidden = true;
       trackEl.hidden = false;
+      const maxIrrLen = Math.max(1, ...irrSteps.map((s) => (s.target || "").length));
+      trackEl.dataset.lenTier = getLenTier(maxIrrLen, true);
+      trackEl.style.setProperty("--irr-cols", String(Math.max(1, irrSteps.length)));
       const tFrag = document.createDocumentFragment();
       const labels = en
         ? { base: "Base", past: "Past Simple", past_sg: "Past (sg.)", past_pl: "Past (pl.)", pp: "Past Participle" }
@@ -884,6 +918,8 @@ export function createPracticeController({ getDataVersion, onClose }) {
     } else {
       wordEl.hidden = false;
       trackEl.hidden = true;
+      const maxSegLen = Math.max(1, ...word.split(/\s+/).map((seg) => seg.length));
+      wordEl.dataset.lenTier = getLenTier(maxSegLen, false);
       wordEl.replaceChildren(renderLetterChars(word, cursor, currentHidden, false, false, activeSlotChars));
     }
 
