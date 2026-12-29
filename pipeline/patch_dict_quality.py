@@ -344,6 +344,19 @@ EXTRA_WORD_FIXES: dict[str, tuple[str, str, str, str, str]] = {
     "workaholic": ("n.", "工作狂", "a person who works excessively and finds it hard to stop", "/ˌwɜːrkəˈhɔːlɪk/", "/ˌwɜːkəˈhɒlɪk/"),
     "worldview": ("n.", "世界观；人生观", "a person's overall philosophy or way of seeing the world", "/ˈwɜːrldvjuː/", "/ˈwɜːldvjuː/"),
     "wornout": ("adj.", "破旧的；筋疲力尽的（同 worn-out）", "damaged by use or completely exhausted (variant of 'worn-out')", "/ˌwɔːrnˈaʊt/", "/ˌwɔːnˈaʊt/"),
+    # --- Additional truncated / dirty WordNet & ECDICT fixes caught by self_check.py ---
+    "ascend": ("v.", "上升；攀登；升高", "to move upward or climb to a higher position or level", "/əˈsend/", "/əˈsend/"),
+    "consultative": ("adj.", "咨询的；顾问的", "intended to give or ask for advice and recommendations", "/kənˈsʌltətɪv/", "/kənˈsʌltətɪv/"),
+    "hybrid": ("n.", "混合体；杂交种；混动车", "something made by combining two different elements or types", "/ˈhaɪbrɪd/", "/ˈhaɪbrɪd/"),
+    "keep": ("v.", "保持；保存；保留", "to continue to have, retain, or remain in a certain state", "/kiːp/", "/kiːp/"),
+    "like": ("v.", "喜欢；喜爱（介词：像）", "to enjoy or find something pleasant; (prep.) similar to", "/laɪk/", "/laɪk/"),
+    "maintain": ("v.", "维持；保持；维护", "to keep something in good condition or continue at the same level", "/meɪnˈteɪn/", "/meɪnˈteɪn/"),
+    "pharmacy": ("n.", "药店；药房；药学", "a shop or hospital department where medicines are prepared and sold", "/ˈfɑːrməsi/", "/ˈfɑːməsi/"),
+    "proceed": ("v.", "继续进行；前进", "to continue or move forward with an action or plan", "/prəˈsiːd/", "/prəˈsiːd/"),
+    "retell": ("v.", "重述；再讲一遍", "to tell a story again, often in a different way", "/ˌriːˈtel/", "/ˌriːˈtel/"),
+    "retelling": ("n.", "重述；再演绎的故事", "a new version or telling of an existing story", "/ˌriːˈtelɪŋ/", "/ˌriːˈtelɪŋ/"),
+    "shall": ("modal v.", "将要；……好吗（情态动词）", "used to make a suggestion, offer, or express future intent", "/ʃæl; ʃəl/", "/ʃæl; ʃəl/"),
+    "span": ("v.", "跨越；持续；横跨", "to extend across a period of time or a physical distance", "/spæn/", "/spæn/"),
 }
 
 ALL_FIXES = {**CLOSED_CLASS_FIXES, **EXTRA_WORD_FIXES}
