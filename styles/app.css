@@ -3480,7 +3480,7 @@ body.is-practicing {
   color: var(--muted);
   border-bottom: 3px solid transparent;
   padding: 0 3px;
-  border-radius: 6px;
+  border-radius: 0;
   background-clip: padding-box;
 }
 
@@ -3517,7 +3517,8 @@ body.is-practicing {
   min-width: 0.66em;
   color: transparent;
   background: var(--bg-hover);
-  box-shadow: inset 0 0 0 1px var(--border);
+  box-shadow: var(--shadow-inset);
+  border-radius: 0;
   border-bottom-color: transparent;
   user-select: none;
 }
@@ -3525,7 +3526,7 @@ body.is-practicing {
 .prac-char.is-active.is-masked {
   color: transparent;
   background: var(--accent-dim);
-  box-shadow: inset 0 0 0 1.5px var(--accent-border);
+  box-shadow: var(--shadow-inset);
   border-bottom-color: transparent;
 }
 
@@ -3542,7 +3543,7 @@ body.is-practicing {
 .prac-char.is-masked.is-wrong {
   color: transparent !important;
   background: var(--danger-bg) !important;
-  box-shadow: inset 0 0 0 1.5px var(--danger-text) !important;
+  box-shadow: var(--shadow-inset) !important;
   border-bottom-color: transparent !important;
 }
 
@@ -3984,7 +3985,7 @@ body.is-practicing {
   min-width: 0.68em;
   height: 1.28em;
   padding: 0 2px;
-  border-radius: 5px;
+  border-radius: 0;
 }
 
 .prac-irr-box .prac-char.is-done {
