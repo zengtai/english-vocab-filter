@@ -34,6 +34,10 @@ WORD_SPECIFIC_POISON = {
     "who": "United Nations agency",
     "us": "North American republic",
     "despite": "lack of respect accompanied",
+    "deposit": "sediment or gravel",
+    "ending": "inflectional ending",
+    "away": "`forth' is obsolete",
+    "off": "`forth' is obsolete",
     "a": "累加器",
 }
 
@@ -250,6 +254,23 @@ class Checker:
                 self.err("syntax", f"{fn} brace mismatch: {code.count('{')}/{code.count('}')}")
             if code.count("(") != code.count(")"):
                 self.err("syntax", f"{fn} paren mismatch: {code.count('(')}/{code.count(')')}")
+
+        # 6. Check closed-class sense coverage for POS-linked practice in Oxford 5000 US
+        ox = json.loads((ROOT / "vocab/oxford5000_us.json").read_text(encoding="utf-8"))
+        ox_d = json.loads((ROOT / "vocab/dict_oxford5000_us.json").read_text(encoding="utf-8"))
+        missing_func = []
+        for r in ox:
+            for p_tag in ("prep.", "pron.", "conj."):
+                if p_tag in (r.get("pos") or []):
+                    senses = (ox_d.get(r["word"].lower()) or {}).get("senses") or []
+                    if not any((s.get("pos") or "").strip().lower() == p_tag for s in senses):
+                        missing_func.append((r["word"], p_tag))
+        if missing_func:
+            self.err("pos_sense_link", f"{len(missing_func)} Oxford US function-word senses missing: {missing_func[:6]}")
+
+        # 7. Ensure applyStaticI18n() is NOT called immediately after await selectDeckById()
+        if re.search(r"await selectDeckById\([^)]+\);\s*applyStaticI18n\(\);", app_js):
+            self.err("init_state", "applyStaticI18n() called right after selectDeckById() — overwrites KPI sub-labels!")
 
         print(f"  OK frontend_checks  | version={versions['APP_VERSION']} | prac_ids={len(prac_refs)}")
 

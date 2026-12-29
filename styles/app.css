@@ -3672,6 +3672,19 @@ body.is-practicing {
   gap: 8px;
 }
 
+.prac-pos-notice {
+  font-size: 0.76rem;
+  color: var(--warn-text);
+  background: var(--warn-bg);
+  border-radius: 6px;
+  padding: 3px 10px;
+  align-self: flex-start;
+}
+
+.prac-pos-notice[hidden] {
+  display: none;
+}
+
 .prac-zh-def {
   font-size: 1.05rem;
   font-weight: 600;

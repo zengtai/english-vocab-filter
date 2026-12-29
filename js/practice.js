@@ -7,8 +7,8 @@
  * - Balanced group partitioning, full keyboard summary shortcuts, KeySeki CDN audio
  */
 
-import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.6.0";
-import { isEn } from "./i18n.js?v=2.6.0";
+import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.6.1";
+import { isEn } from "./i18n.js?v=2.6.1";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
 const AUDIO_CDN_BASE = "https://audio.keyseki.com/v3";
@@ -476,6 +476,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
 
   // Session state
   let groupWords = [];
+  let activeFilterPos = []; // POS filter context passed from workbench (e.g. ["prep."])
   let passes = [];
   let passIdx = 0;
   let queue = [];
@@ -587,15 +588,34 @@ export function createPracticeController({ getDataVersion, onClose }) {
     startPass(0);
   }
 
+  function pickInitialSense(word, filterPos) {
+    if (!filterPos || !filterPos.length) return { senseIdx: 0, missingPos: "" };
+    const dictEntry = dictData[(word || "").toLowerCase()] || {};
+    const senses = Array.isArray(dictEntry.senses) ? dictEntry.senses : [];
+    if (!senses.length) return { senseIdx: 0, missingPos: "" };
+    const normFilter = new Set(filterPos.map((p) => (p || "").trim().toLowerCase()));
+    const hitIdx = senses.findIndex((s) => {
+      const sp = (s?.pos || "").trim().toLowerCase();
+      const normS = sp.includes("modal") ? "v." : sp;
+      return normFilter.has(normS) || normFilter.has(sp);
+    });
+    if (hitIdx >= 0) return { senseIdx: hitIdx, missingPos: "" };
+    return { senseIdx: 0, missingPos: filterPos.join(" / ") };
+  }
+
   function startPass(idx) {
     clearTimers();
     passIdx = idx;
     const baseList = idx === 0 ? groupWords : shuffleArray(groupWords);
-    queue = baseList.map((rec) => ({
-      rec,
-      senseIdx: 0,
-      requeued: false,
-    }));
+    queue = baseList.map((rec) => {
+      const picked = isIrrMode() ? { senseIdx: 0, missingPos: "" } : pickInitialSense(rec.word, activeFilterPos);
+      return {
+        rec,
+        senseIdx: picked.senseIdx,
+        missingPos: picked.missingPos,
+        requeued: false,
+      };
+    });
     qIdx = 0;
     loadCurrentCard(true);
   }
@@ -986,6 +1006,20 @@ export function createPracticeController({ getDataVersion, onClose }) {
       }
     }
 
+    // Explicit notice when filtered POS has no dedicated sense yet in the dictionary
+    const posNoticeEl = $("pracPosNotice");
+    if (posNoticeEl) {
+      if (!irrMode && item.missingPos) {
+        posNoticeEl.hidden = false;
+        posNoticeEl.textContent = en
+          ? `No dedicated "${item.missingPos}" sense in dictionary yet — showing another common sense.`
+          : `当前词典暂无「${item.missingPos}」独立释义，暂展示其他常用义项。`;
+      } else {
+        posNoticeEl.hidden = true;
+        posNoticeEl.textContent = "";
+      }
+    }
+
     // Definition block
     const posEl = $("pracPosBadge");
     posEl.textContent = activeSense.pos || (rec.pos || []).join(" / ") || "";
@@ -1033,6 +1067,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
         b.textContent = `${sn.pos || i + 1} ${shortDef.slice(0, 14)}${shortDef.length > 14 ? "…" : ""}`;
         b.onclick = () => {
           item.senseIdx = i;
+          item.missingPos = "";
           renderStage();
           if (dictEntry.heteronym) speakActiveTarget();
         };
@@ -1271,6 +1306,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
     if (e.key === "ArrowDown" && !isIrrMode()) {
       e.preventDefault();
       item.senseIdx += 1;
+      item.missingPos = "";
       renderStage();
       const dEntry = dictData[item.rec.word.toLowerCase()];
       if (dEntry?.heteronym) speakActiveTarget();
@@ -1328,7 +1364,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
           prev.count += 1;
           mistakeMap.set(item.rec.word, prev);
           if (!item.requeued) {
-            queue.push({ rec: item.rec, senseIdx: item.senseIdx, requeued: true });
+            queue.push({ rec: item.rec, senseIdx: item.senseIdx, missingPos: item.missingPos || "", requeued: true });
           }
         } else {
           streak += 1;
@@ -1422,7 +1458,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
   $("pracRestartBtn").onclick = () => startRound(groupWords);
   $("pracNextGroupBtn").onclick = goNextGroup;
 
-  async function open(words, meta) {
+  async function open(words, meta, opts = {}) {
     if (!words || !words.length) return;
     if (document.activeElement && typeof document.activeElement.blur === "function") {
       document.activeElement.blur();
@@ -1430,6 +1466,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
     clearTimers();
     const en = isEn();
     deckMeta = meta;
+    activeFilterPos = Array.isArray(opts?.filterPos) ? [...opts.filterPos] : [];
     groups = buildBalancedGroups(words, prefs.groupSize);
     groupIdx = 0;
 
@@ -1448,6 +1485,11 @@ export function createPracticeController({ getDataVersion, onClose }) {
     $("pracEnDefRow").hidden = true;
     $("pracEnDef").textContent = "";
     $("pracEnToggleBtn").hidden = true;
+    const posNoticeInit = $("pracPosNotice");
+    if (posNoticeInit) {
+      posNoticeInit.hidden = true;
+      posNoticeInit.textContent = "";
+    }
     $("pracSenseBar").hidden = true;
     $("pracHetContrast").hidden = true;
     $("pracHetBadge").hidden = true;

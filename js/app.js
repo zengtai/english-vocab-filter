@@ -25,9 +25,9 @@ import {
   selectExportSlice,
   serializeWords,
   validateInputs,
-} from "./core.js?v=2.6.0";
-import { initThemeSwitcher } from "./themes.js?v=2.6.0";
-import { createPracticeController, loadDeckDict, speakText } from "./practice.js?v=2.6.0";
+} from "./core.js?v=2.6.1";
+import { initThemeSwitcher } from "./themes.js?v=2.6.1";
+import { createPracticeController, loadDeckDict, speakText } from "./practice.js?v=2.6.1";
 import {
   applyStaticI18n,
   getDefaultDeckId,
@@ -41,11 +41,11 @@ import {
   tAffixLabel,
   tDeckMeta,
   tTopic,
-} from "./i18n.js?v=2.6.0";
+} from "./i18n.js?v=2.6.1";
 
 const GITHUB_REPO_URL = "https://github.com/zengtai/english-vocab-filter";
-const APP_VERSION = "v2.6.0";
-const DATA_VERSION = "2.6.0";
+const APP_VERSION = "v2.6.1";
+const DATA_VERSION = "2.6.1";
 const STORAGE_KEY = "evf_state_v2";
 const SCHEMES_KEY = "evf_schemes_v2";
 const SECTIONS_KEY = "evf_sections_v2";
@@ -3334,7 +3334,9 @@ async function initApp() {
   if (startPracticeBtn) {
     startPracticeBtn.onclick = () => {
       if (state.derived.ordered.length && practiceCtrl) {
-        practiceCtrl.open(state.derived.ordered, tDeckMeta(state.library.meta));
+        practiceCtrl.open(state.derived.ordered, tDeckMeta(state.library.meta), {
+          filterPos: Array.isArray(state.filter.pos) ? [...state.filter.pos] : [],
+        });
       }
     };
   }
@@ -3448,7 +3450,6 @@ if (mobileLangToggleBtn) {
 
     const targetDeck = urlCfg.deck || saved.deckId || getDefaultDeckId(state.library.manifest);
     await selectDeckById(targetDeck, true);
-    applyStaticI18n();
     applyTheme(state.ui.theme);
     syncAllNotionSelects();
 
