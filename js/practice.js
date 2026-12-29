@@ -7,8 +7,8 @@
  * - Balanced group partitioning, full keyboard summary shortcuts, KeySeki CDN audio
  */
 
-import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.7";
-import { isEn } from "./i18n.js?v=2.5.7";
+import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.5.8";
+import { isEn } from "./i18n.js?v=2.5.8";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
 const AUDIO_CDN_BASE = "https://audio.keyseki.com/v3";
@@ -17,6 +17,7 @@ const audioCache = new Map();
 const missingCdnKeys = new Set();
 let currentAudio = null;
 let audioCtx = null;
+let ttsActive = false;
 
 function loadPrefs() {
   try {
@@ -157,22 +158,30 @@ export function speakText(text, accent = "us", opts = {}) {
     } catch {}
     currentAudio = null;
   }
-  try {
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  } catch {}
+  if (ttsActive) {
+    ttsActive = false;
+    try {
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    } catch {}
+  }
 
   const speakWord = fallbackText || clean;
 
   const fallbackTTS = () => {
     try {
       if (!("speechSynthesis" in window)) return;
+      ttsActive = true;
       const u = new SpeechSynthesisUtterance(speakWord);
       u.lang = accent === "uk" ? "en-GB" : "en-US";
       const voice = pickPreferredVoice(accent);
       if (voice) u.voice = voice;
       u.rate = 0.96;
+      u.onend = () => { ttsActive = false; };
+      u.onerror = () => { ttsActive = false; };
       window.speechSynthesis.speak(u);
-    } catch {}
+    } catch {
+      ttsActive = false;
+    }
   };
 
   if (!customSlug && speakWord.split(/\s+/).length > 4) {
@@ -217,7 +226,7 @@ export function speakText(text, accent = "us", opts = {}) {
         audioCache.delete(ksKey);
         if (currentAudio === audio) onMiss();
       };
-      audio.addEventListener("error", onErr, { once: true });
+      audio.onerror = onErr;
       currentAudio = audio;
       audio.currentTime = 0;
       const p = audio.play();
@@ -478,6 +487,11 @@ export function createPracticeController({ getDataVersion, onClose }) {
   let currentHidden = new Set();
   let peeking = false;
   let peekTimer = null;
+  let advanceTimer = null;
+  let speakTimer = null;
+  let activeSlotChars = [];
+  let lastWordWeight = "";
+  let lastToolbarLang = "";
   let cardHadError = false;
   let sessionStartMs = 0;
   let totalKeystrokes = 0;
@@ -526,7 +540,11 @@ export function createPracticeController({ getDataVersion, onClose }) {
     const item = queue[qIdx];
     if (!item) return;
     const spec = getAudioSpecForStep(item.rec, irrSteps[irrStepIdx], item.senseIdx || 0);
-    if (spec.text) speakText(spec.text, prefs.accent, spec.opts);
+    if (!spec.text) return;
+    clearTimeout(speakTimer);
+    speakTimer = setTimeout(() => {
+      if (!overlay.hidden) speakText(spec.text, prefs.accent, spec.opts);
+    }, 0);
   }
 
   function stageLabel(stage) {
@@ -548,7 +566,15 @@ export function createPracticeController({ getDataVersion, onClose }) {
     return ["L1", "L2", "L4"];
   }
 
+  function clearTimers() {
+    clearTimeout(peekTimer);
+    clearTimeout(advanceTimer);
+    clearTimeout(speakTimer);
+    advanceTimer = null;
+  }
+
   function startRound(wordsSlice) {
+    clearTimers();
     groupWords = wordsSlice;
     passes = buildPassesForMode(prefs.mode);
     passIdx = 0;
@@ -562,6 +588,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
   }
 
   function startPass(idx) {
+    clearTimers();
     passIdx = idx;
     const baseList = idx === 0 ? groupWords : shuffleArray(groupWords);
     queue = baseList.map((rec) => ({
@@ -574,7 +601,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
   }
 
   function loadCurrentCard(autoSpeak = true) {
-    clearTimeout(peekTimer);
+    clearTimers();
     peeking = false;
     cursor = 0;
     cardHadError = false;
@@ -668,7 +695,11 @@ export function createPracticeController({ getDataVersion, onClose }) {
         : (prefs.soundFx ? "按键音效：开" : "按键音效：关");
     }
 
-    overlay.style.setProperty("--prac-word-weight", prefs.wordBold ? "700" : "500");
+    const nextWeight = prefs.wordBold ? "700" : "500";
+    if (lastWordWeight !== nextWeight) {
+      overlay.style.setProperty("--prac-word-weight", nextWeight);
+      lastWordWeight = nextWeight;
+    }
 
     const boldBtn = $("pracBoldBtn");
     if (boldBtn) {
@@ -679,17 +710,21 @@ export function createPracticeController({ getDataVersion, onClose }) {
         : (prefs.wordBold ? "粗体：开 (700)" : "粗体：关 (500)");
     }
 
-    const modeMap = en
-      ? { auto: "Auto (L1→L4)", copy: "Copy", mask: "Mask", dictate: "Dictate" }
-      : { auto: "自动递进", copy: "跟打", mask: "遮蔽", dictate: "默写" };
-    overlay.querySelectorAll("[data-prac-mode]").forEach((b) => {
-      b.textContent = modeMap[b.dataset.pracMode] || b.dataset.pracMode;
-    });
-    const exitLbl = $("pracExitLabel");
-    if (exitLbl) exitLbl.textContent = en ? "Back to Filter" : "返回筛选";
+    const langKey = en ? "en" : "zh";
+    if (lastToolbarLang !== langKey) {
+      const modeMap = en
+        ? { auto: "Auto (L1→L4)", copy: "Copy", mask: "Mask", dictate: "Dictate" }
+        : { auto: "自动递进", copy: "跟打", mask: "遮蔽", dictate: "默写" };
+      overlay.querySelectorAll("[data-prac-mode]").forEach((b) => {
+        b.textContent = modeMap[b.dataset.pracMode] || b.dataset.pracMode;
+      });
+      const exitLbl = $("pracExitLabel");
+      if (exitLbl) exitLbl.textContent = en ? "Back to Filter" : "返回筛选";
+      lastToolbarLang = langKey;
+    }
   }
 
-  function renderLetterChars(targetStr, curIdx, hiddenSet, forceVisible = false, allDone = false) {
+  function renderLetterChars(targetStr, curIdx, hiddenSet, forceVisible = false, allDone = false, collect = null) {
     const frag = document.createDocumentFragment();
     for (let i = 0; i < targetStr.length; i++) {
       const ch = targetStr[i];
@@ -719,9 +754,40 @@ export function createPracticeController({ getDataVersion, onClose }) {
           sp.textContent = ch;
         }
       }
+      if (collect) collect.push(sp);
       frag.appendChild(sp);
     }
     return frag;
+  }
+
+  /** Fast O(1) cursor update on normal keystrokes — touches only 2 DOM spans, zero layout/style thrash */
+  function updateCursorDOM(prevIdx, nextIdx) {
+    const targetWord = getActiveTargetWord();
+    const prevEl = activeSlotChars[prevIdx];
+    if (prevEl) {
+      prevEl.classList.remove("is-active", "is-masked", "is-wrong");
+      const ch = targetWord[prevIdx];
+      if (ch === " ") {
+        prevEl.classList.add("is-space");
+        prevEl.textContent = "␣";
+      } else {
+        prevEl.classList.add("is-done");
+        prevEl.textContent = ch ?? "";
+      }
+    }
+    const nextEl = activeSlotChars[nextIdx];
+    if (nextEl) {
+      nextEl.classList.remove("is-wrong");
+      nextEl.classList.add("is-active");
+      const masked = currentHidden.has(nextIdx) && !peeking && targetWord[nextIdx] !== " ";
+      if (masked) {
+        nextEl.classList.add("is-masked");
+        nextEl.textContent = "_";
+      } else {
+        nextEl.classList.remove("is-masked");
+        nextEl.textContent = targetWord[nextIdx] === " " ? "␣" : (targetWord[nextIdx] ?? "");
+      }
+    }
   }
 
   function renderStage() {
@@ -759,6 +825,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
     // Main word display: standard single word OR Irregular 3-Form Horizontal Track
     const wordEl = $("pracWordSlots");
     const trackEl = $("pracIrrTrack");
+    activeSlotChars = [];
     if (irrMode) {
       wordEl.hidden = true;
       trackEl.hidden = false;
@@ -789,7 +856,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
         } else if (isDone) {
           wDiv.appendChild(renderLetterChars(st.target, st.target.length, new Set(), true, true));
         } else if (isActive) {
-          wDiv.appendChild(renderLetterChars(st.target, cursor, currentHidden, false, false));
+          wDiv.appendChild(renderLetterChars(st.target, cursor, currentHidden, false, false, activeSlotChars));
         } else {
           const futureHidden = buildHiddenSet(st.target, stage);
           wDiv.appendChild(renderLetterChars(st.target, -1, futureHidden, false, false));
@@ -817,7 +884,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
     } else {
       wordEl.hidden = false;
       trackEl.hidden = true;
-      wordEl.replaceChildren(renderLetterChars(word, cursor, currentHidden, false, false));
+      wordEl.replaceChildren(renderLetterChars(word, cursor, currentHidden, false, false, activeSlotChars));
     }
 
     // Phonetic + Speak + Context-aware Peek (dynamically switches per tense/variant in Irregular mode!)
@@ -1186,6 +1253,7 @@ export function createPracticeController({ getDataVersion, onClose }) {
     let matched = normKey === norm(expected);
 
     // Dual-form tolerance for irregular verbs (e.g. accept both burned & burnt, was & were, got & gotten)
+    let switchedVariant = false;
     if (!matched && isIrrMode() && irrSteps[irrStepIdx] && irrSteps[irrStepIdx].variants.length > 1) {
       const step = irrSteps[irrStepIdx];
       const typedPrefix = targetWord.slice(0, cursor).toLowerCase() + normKey;
@@ -1195,10 +1263,12 @@ export function createPracticeController({ getDataVersion, onClose }) {
         targetWord = altMatch;
         currentHidden = buildHiddenSet(altMatch, passes[passIdx]);
         matched = true;
+        switchedVariant = true;
       }
     }
 
     if (matched) {
+      const prevCursor = cursor;
       correctKeystrokes += 1;
       cursor += 1;
       if (prefs.soundFx) playBeep("key");
@@ -1226,25 +1296,31 @@ export function createPracticeController({ getDataVersion, onClose }) {
         } else {
           streak += 1;
         }
-        renderStage();
+        // Instantly mark the final character as done without rebuilding the entire stage
+        if (switchedVariant) renderStage();
+        else updateCursorDOM(prevCursor, targetWord.length);
         if (prefs.soundFx) playBeep("done");
-        setTimeout(() => {
+        clearTimeout(advanceTimer);
+        advanceTimer = setTimeout(() => {
+          advanceTimer = null;
           qIdx += 1;
           loadCurrentCard(true);
-        }, 160);
+        }, 110);
       } else {
-        renderStage();
+        // Hot path: only update the 2 affected character spans (or full render if irregular variant switched)
+        if (switchedVariant) renderStage();
+        else updateCursorDOM(prevCursor, cursor);
       }
     } else {
       cardHadError = true;
       streak = 0;
       if (prefs.soundFx) playBeep("error");
-      const activeContainer = isIrrMode() ? $("pracIrrTrack") : $("pracWordSlots");
-      const activeSlot = activeContainer.querySelector(".prac-char.is-active");
+      const activeSlot = activeSlotChars[cursor];
       if (activeSlot) {
         activeSlot.classList.remove("is-wrong");
-        void activeSlot.offsetWidth;
-        activeSlot.classList.add("is-wrong");
+        requestAnimationFrame(() => {
+          if (activeSlot.isConnected) activeSlot.classList.add("is-wrong");
+        });
       }
     }
   }
@@ -1331,12 +1407,15 @@ export function createPracticeController({ getDataVersion, onClose }) {
   }
 
   function close() {
-    clearTimeout(peekTimer);
+    clearTimers();
     if (currentAudio) {
       try { currentAudio.pause(); } catch {}
       currentAudio = null;
     }
-    try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch {}
+    if (ttsActive) {
+      ttsActive = false;
+      try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch {}
+    }
     overlay.hidden = true;
     document.body.classList.remove("is-practicing");
     if (onClose) onClose();
