@@ -61,6 +61,7 @@ LEARNER_REQUIRED_ZH = {
     "ad": "广告",
     "waste": "浪费",
     "stool": "凳子",
+    "gas": "气体",
 }
 
 
@@ -155,6 +156,13 @@ class Checker:
                         poison_hits.append((w, f"narrow IPA: {us_i}/{uk_i}"))
                     if wl in LEARNER_REQUIRED_ZH and LEARNER_REQUIRED_ZH[wl] not in zh_t:
                         poison_hits.append((w, f"missing core zh '{LEARNER_REQUIRED_ZH[wl]}' in '{zh_t}'"))
+                    seen_pz = set()
+                    for sn_chk in senses:
+                        pz_key = ((sn_chk.get("pos") or "").strip().lower(), (sn_chk.get("zh") or "").strip())
+                        if pz_key[1] and pz_key in seen_pz:
+                            poison_hits.append((w, f"dup (pos,zh): {pz_key}"))
+                            break
+                        seen_pz.add(pz_key)
 
             if dup_cnt:
                 self.err(dn, f"{dup_cnt} duplicate words")

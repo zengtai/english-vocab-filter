@@ -255,6 +255,15 @@ CURATED_MULTI_SENSES: dict[str, dict] = {
             {"pos": "n.", "zh": "跑步；一段旅程；连续", "en": "an act of running, or a continuous period of something", "ex": "I just got back from my morning run.", "ex_zh": "我刚晨跑回来。"},
         ],
     },
+    "gas": {
+        "us": "/ɡæs/",
+        "uk": "/ɡæs/",
+        "senses": [
+            {"pos": "n.", "zh": "气体", "en": "a substance like air that is neither solid nor liquid and spreads to fill its container", "ex": "A lot of gas had escaped from the cylinder.", "ex_zh": "大量气体从钢瓶里泄漏了出来。"},
+            {"pos": "n.", "zh": "燃气；煤气；瓦斯", "en": "a flammable gas burned as fuel for cooking, heating, or generating electricity", "ex": "Gas-fired power stations have largely replaced coal-burning ones.", "ex_zh": "燃气发电站已在很大程度上取代了燃煤电站。"},
+            {"pos": "n.", "zh": "汽油（美式，gasoline 的简称）", "en": "liquid fuel used in cars and motor vehicles (US English; UK: petrol)", "ex": "We need to stop and get some gas before getting on the highway.", "ex_zh": "上高速前我们得停下来加点油。"},
+        ],
+    },
 }
 
 
@@ -408,8 +417,18 @@ def build_entry_from_kaikki(
             if not zh_txt:
                 continue
 
-            sn: dict = {"pos": p, "zh": zh_txt, "en": en_txt}
+            # Avoid duplicate (pos, zh) pills: if same (pos, zh) already added, prefer the one with an example
+            dup_idx = next(
+                (i for i, existing_sn in enumerate(new_senses) if (existing_sn.get("pos") or "").lower() == p and (existing_sn.get("zh") or "").strip() == zh_txt),
+                -1,
+            )
             k_ex = (ks.get("ex") or "").strip()
+            if dup_idx >= 0:
+                if k_ex and not new_senses[dup_idx].get("ex"):
+                    new_senses[dup_idx] = {"pos": p, "zh": zh_txt, "en": en_txt, "ex": k_ex}
+                continue
+
+            sn: dict = {"pos": p, "zh": zh_txt, "en": en_txt}
             if k_ex:
                 sn["ex"] = k_ex
             elif added_for_pos == 0 and old_ex and wl not in irr_rev:
