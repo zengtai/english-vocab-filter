@@ -27,6 +27,8 @@ POISON_SUBSTRINGS = (
     "娆洪獥", "& auxiliary", "; e.g.,", "[Commonly written", "See the Note under",
     "卡片编程计算器", "电子耦合振荡器", "网络编码调制", "相位编码；磷脂酰",
     "美国微软公司", "信息论；输入终端", "存储器回收程序",
+    "Initialism of ", "Abbreviation of ", "Acronym of ", "Ellipsis of ",
+    "NATO/ICAO Phonetic", "Terms relating to ",
 )
 
 WORD_SPECIFIC_POISON = {
@@ -39,6 +41,26 @@ WORD_SPECIFIC_POISON = {
     "away": "`forth' is obsolete",
     "off": "`forth' is obsolete",
     "a": "累加器",
+    "cat": "catapult",
+    "ad": "assistant director",
+    "coin": "cryptocoin",
+    "waste": "Excrement or urine",
+    "stool": "Feces; excrement",
+}
+
+NARROW_IPA_RE = re.compile(r"[\u031a\u031f\u031e\u032f\u02b0\u026b\u0250\u032a\u0318\u0319\u0320\u0330\u0303]|\(ː\)")
+
+LEARNER_REQUIRED_ZH = {
+    "tip": "小费",
+    "gay": "同性恋",
+    "saw": "see 的过去式",
+    "deposit": "存款",
+    "bank": "银行",
+    "charge": "费用",
+    "cat": "猫",
+    "ad": "广告",
+    "waste": "浪费",
+    "stool": "凳子",
 }
 
 
@@ -124,8 +146,15 @@ class Checker:
                         poison_hits.append((w, bad))
                 if wl in WORD_SPECIFIC_POISON and WORD_SPECIFIC_POISON[wl] in combined:
                     poison_hits.append((w, WORD_SPECIFIC_POISON[wl]))
-                if en_t.endswith(","):
-                    poison_hits.append((w, "trailing comma"))
+                if en_t.endswith((",", ";", ":", "(")):
+                    poison_hits.append((w, "trailing punct"))
+                if dn != "irregular_verbs":
+                    us_i = (e.get("us") or "").strip()
+                    uk_i = (e.get("uk") or "").strip()
+                    if NARROW_IPA_RE.search(us_i + uk_i):
+                        poison_hits.append((w, f"narrow IPA: {us_i}/{uk_i}"))
+                    if wl in LEARNER_REQUIRED_ZH and LEARNER_REQUIRED_ZH[wl] not in zh_t:
+                        poison_hits.append((w, f"missing core zh '{LEARNER_REQUIRED_ZH[wl]}' in '{zh_t}'"))
 
             if dup_cnt:
                 self.err(dn, f"{dup_cnt} duplicate words")
