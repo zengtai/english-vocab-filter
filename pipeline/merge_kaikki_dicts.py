@@ -23,12 +23,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from pipeline.assign_heteronym_audio import build_heteronym_slug_map
 from pipeline.heteronyms import HETERONYMS
 from pipeline.patch_dict_core_words import CORE_DICT_FIXES
 from pipeline.patch_dict_quality import ALL_FIXES
 from pipeline.patch_learner_senses import EXTRA_FUNC_SENSES, LEARNER_FIRST_SENSES
 
-KAIKKI_SUBSET = Path("/tmp/kaikki_subset.json")
+KAIKKI_SUBSET = Path("/tmp/kaikki_subset_full.json")
 IPA_US_PATH = Path("/tmp/ipa_en_US.txt")
 IPA_UK_PATH = Path("/tmp/ipa_en_UK.txt")
 STD_DECKS = ["compulsory2022", "cet46", "oxford5000_uk", "oxford5000_us", "cefr_j"]
@@ -47,6 +48,12 @@ IPA_OVERRIDES: dict[str, tuple[str, str]] = {
     "do": ("/duː/", "/duː/"),
     "come": ("/kʌm/", "/kʌm/"),
     "have": ("/hæv/", "/hæv/"),
+    "around": ("/əˈraʊnd/", "/əˈraʊnd/"),
+    "last": ("/læst/", "/lɑːst/"),
+    "most": ("/moʊst/", "/məʊst/"),
+    "next": ("/nɛkst/", "/nɛkst/"),
+    "playground": ("/ˈpleɪˌɡraʊnd/", "/ˈpleɪɡraʊnd/"),
+    "thousand": ("/ˈθaʊzənd/", "/ˈθaʊzənd/"),
 }
 NARROW_IPA_RE = re.compile(r"[\u031a\u031f\u031e\u032f\u02b0\u026b\u0250\u032a\u0318\u0319\u0320\u0330\u0303]|\(r\)|\(ː\)")
 
@@ -264,11 +271,305 @@ CURATED_MULTI_SENSES: dict[str, dict] = {
             {"pos": "n.", "zh": "汽油（美式，gasoline 的简称）", "en": "liquid fuel used in cars and motor vehicles (US English; UK: petrol)", "ex": "We need to stop and get some gas before getting on the highway.", "ex_zh": "上高速前我们得停下来加点油。"},
         ],
     },
+    # ISSUE-05: Learner-friendly A1/A2 & compulsory high-frequency overrides
+    "back": {
+        "us": "/bæk/",
+        "uk": "/bæk/",
+        "senses": [
+            {"pos": "n.", "zh": "背部；后背；背面", "en": "the rear part of the human body from the neck to the waist, or the side behind something", "ex": "Could you please scratch my back?", "ex_zh": "能帮我挠一下后背吗？"},
+            {"pos": "adv.", "zh": "向后；返回；回到原处", "en": "toward the rear, or returning to a previous place or state", "ex": "He gave back the money.", "ex_zh": "他把钱还回去了。"},
+            {"pos": "adj.", "zh": "后面的；背面的", "en": "located at or near the rear of something", "ex": "Go in through the back door of the house.", "ex_zh": "从房子的后门进去吧。"},
+        ],
+    },
+    "apple": {
+        "us": "/ˈæpəl/",
+        "uk": "/ˈæpəl/",
+        "senses": [
+            {"pos": "n.", "zh": "苹果", "en": "a common round fruit with red, green, or yellow skin and crisp white flesh", "ex": "There has been a good apple harvest this year.", "ex_zh": "今年苹果获得了好收成。"},
+        ],
+    },
+    "coincide": {
+        "us": "/ˌkoʊɪnˈsaɪd/",
+        "uk": "/ˌkəʊɪnˈsaɪd/",
+        "senses": [
+            {"pos": "v.", "zh": "同时发生；巧合；一致", "en": "to happen at the same time as something else, or to agree closely with it", "ex": "Her visit happened to coincide with the city's music festival.", "ex_zh": "她的到访正好赶上这座城市的音乐节。"},
+            {"pos": "v.", "zh": "（空间或位置）重合", "en": "to occupy exactly the same place or position", "ex": "The two squares coincide nicely.", "ex_zh": "这两个正方形恰好完全重合。"},
+        ],
+    },
+    "airport": {
+        "us": "/ˈɛrpɔːrt/",
+        "uk": "/ˈeəpɔːt/",
+        "senses": [
+            {"pos": "n.", "zh": "飞机场；航空港", "en": "a place where airplanes take off and land, with runways and passenger terminal buildings", "ex": "She met Sam and the others at the airport at 7:00 am.", "ex_zh": "她早上七点在机场见到了山姆和其他人。"},
+        ],
+    },
+    "animal": {
+        "us": "/ˈænɪməl/",
+        "uk": "/ˈænɪməl/",
+        "senses": [
+            {"pos": "n.", "zh": "动物", "en": "a living creature (such as a dog, bird, or fish) that can move around and needs food to live", "ex": "Humans, like other animals, need air to breathe and food to eat.", "ex_zh": "人类和其他动物一样，需要空气呼吸和食物维持生命。"},
+        ],
+    },
+    "add": {
+        "us": "/æd/",
+        "uk": "/æd/",
+        "senses": [
+            {"pos": "v.", "zh": "增加；添加；补充说", "en": "to put something together with something else to increase the amount, or to say something extra", "ex": "Would you like to add anything to what I've said?", "ex_zh": "您对我说的话有什么要补充的吗？"},
+        ],
+    },
+    "ant": {
+        "us": "/ænt/",
+        "uk": "/ænt/",
+        "senses": [
+            {"pos": "n.", "zh": "蚂蚁", "en": "a small insect that lives in organized underground colonies", "ex": "A line of tiny ants marched across the picnic blanket.", "ex_zh": "一队小蚂蚁排着队爬过了野餐垫。"},
+        ],
+    },
+    "bear": {
+        "us": "/bɛr/",
+        "uk": "/beə/",
+        "senses": [
+            {"pos": "n.", "zh": "熊", "en": "a large heavy wild animal with thick fur and sharp claws", "ex": "We saw a brown bear near the river in the national park.", "ex_zh": "我们在国家公园的河边看到了一只棕熊。"},
+            {"pos": "v.", "zh": "忍受；承担；生育", "en": "to accept or endure something difficult, or to carry weight or responsibility", "ex": "I can't bear the loud noise outside any longer.", "ex_zh": "我再也忍受不了外面的噪音了。"},
+        ],
+    },
+    "bird": {
+        "us": "/bɜːrd/",
+        "uk": "/bɜːd/",
+        "senses": [
+            {"pos": "n.", "zh": "鸟；禽类", "en": "a warm-blooded animal with feathers, wings, and a beak, most of which can fly", "ex": "A little bird sang outside my window every morning.", "ex_zh": "每天早晨都有一只小鸟在我的窗外歌唱。"},
+        ],
+    },
+    "cow": {
+        "us": "/kaʊ/",
+        "uk": "/kaʊ/",
+        "senses": [
+            {"pos": "n.", "zh": "奶牛；母牛", "en": "a large farm animal kept for milk or meat", "ex": "Cows were grazing peacefully in the green field.", "ex_zh": "奶牛在绿色的草地上安静地吃草。"},
+        ],
+    },
+    "eagle": {
+        "us": "/ˈiːɡəl/",
+        "uk": "/ˈiːɡəl/",
+        "senses": [
+            {"pos": "n.", "zh": "鹰；老鹰", "en": "a large wild bird of prey with wide wings and sharp eyesight", "ex": "An eagle soared high above the mountain cliffs.", "ex_zh": "一只老鹰在悬崖高空翱翔。"},
+        ],
+    },
+    "elephant": {
+        "us": "/ˈɛlɪfənt/",
+        "uk": "/ˈɛlɪfənt/",
+        "senses": [
+            {"pos": "n.", "zh": "大象", "en": "a very large gray land animal with a long trunk, big ears, and ivory tusks", "ex": "The baby elephant stayed close to its mother.", "ex_zh": "小象紧紧跟在妈妈身边。"},
+        ],
+    },
+    "fly": {
+        "us": "/flaɪ/",
+        "uk": "/flaɪ/",
+        "senses": [
+            {"pos": "v.", "zh": "飞；飞行；乘飞机", "en": "to move through the air with wings, or travel by airplane", "ex": "Birds fly south before winter arrives.", "ex_zh": "鸟儿在冬天来临前飞往南方。"},
+            {"pos": "n.", "zh": "苍蝇", "en": "a small flying insect with two transparent wings", "ex": "Close the screen door so flies don't get in.", "ex_zh": "关上纱门，别让苍蝇飞进来。"},
+        ],
+    },
+    "giraffe": {
+        "us": "/dʒəˈræf/",
+        "uk": "/dʒəˈrɑːf/",
+        "senses": [
+            {"pos": "n.", "zh": "长颈鹿", "en": "a very tall African animal with a long neck, long legs, and spotted fur", "ex": "The giraffe stretched its neck to reach the high leaves.", "ex_zh": "长颈鹿伸长脖子去够高处的树叶。"},
+        ],
+    },
+    "human": {
+        "us": "/ˈhjuːmən/",
+        "uk": "/ˈhjuːmən/",
+        "senses": [
+            {"pos": "adj.", "zh": "人类的；人性的", "en": "relating to people rather than animals or machines", "ex": "Making mistakes is a natural part of human nature.", "ex_zh": "犯错是人之常情。"},
+            {"pos": "n.", "zh": "人；人类", "en": "a man, woman, or child; a person", "ex": "Humans need clean water and sleep to stay healthy.", "ex_zh": "人类需要干净的水和充足睡眠来保持健康。"},
+        ],
+    },
+    "kite": {
+        "us": "/kaɪt/",
+        "uk": "/kaɪt/",
+        "senses": [
+            {"pos": "n.", "zh": "风筝", "en": "a light paper or cloth toy flown in the wind at the end of a string", "ex": "The children flew a colorful kite in the park.", "ex_zh": "孩子们在公园里放一只五彩缤纷的风筝。"},
+        ],
+    },
+    "orange": {
+        "us": "/ˈɔːrɪndʒ/",
+        "uk": "/ˈɒrɪndʒ/",
+        "senses": [
+            {"pos": "n.", "zh": "橙子；橘子；橙色", "en": "a round juicy citrus fruit with thick bright orange skin, or the color between red and yellow", "ex": "I peeled a sweet orange for breakfast.", "ex_zh": "我早饭剥了一个甜橙子。"},
+            {"pos": "adj.", "zh": "橙色的；橘黄色的", "en": "having a bright color mixed from red and yellow", "ex": "She wore a warm orange scarf in autumn.", "ex_zh": "她在秋天戴了一条暖橙色的围巾。"},
+        ],
+    },
+    "penguin": {
+        "us": "/ˈpɛŋɡwɪn/",
+        "uk": "/ˈpɛŋɡwɪn/",
+        "senses": [
+            {"pos": "n.", "zh": "企鹅", "en": "a black-and-white seabird that cannot fly and swims well in cold oceans", "ex": "Penguins live in large groups in icy coastal areas.", "ex_zh": "企鹅成群生活在寒冷的海岸地区。"},
+        ],
+    },
+    "pig": {
+        "us": "/pɪɡ/",
+        "uk": "/pɪɡ/",
+        "senses": [
+            {"pos": "n.", "zh": "猪", "en": "a pink or dark farm animal with a flat snout, short legs, and a curly tail", "ex": "The farm keeps chickens, sheep, and several pigs.", "ex_zh": "这家农场养了鸡、羊和几头猪。"},
+        ],
+    },
+    "potato": {
+        "us": "/pəˈteɪtoʊ/",
+        "uk": "/pəˈteɪtəʊ/",
+        "senses": [
+            {"pos": "n.", "zh": "土豆；马铃薯", "en": "a common round vegetable that grows underground and is boiled, baked, or fried", "ex": "We baked potatoes with butter for dinner.", "ex_zh": "我们晚饭烤了黄油土豆。"},
+        ],
+    },
+    "bill": {
+        "us": "/bɪl/",
+        "uk": "/bɪl/",
+        "senses": [
+            {"pos": "n.", "zh": "账单；纸币；法案", "en": "a written statement of money owed for goods or services, a piece of paper money, or a proposed law", "ex": "Could we have the bill, please?", "ex_zh": "请帮我们结一下账单好吗？"},
+        ],
+    },
+    "bat": {
+        "us": "/bæt/",
+        "uk": "/bæt/",
+        "senses": [
+            {"pos": "n.", "zh": "球棒；球拍；蝙蝠", "en": "a wooden stick or paddle used to hit a ball in sports, or a small flying animal active at night", "ex": "He swung the baseball bat and hit a home run.", "ex_zh": "他挥动棒球棒击出了一记本垒打。"},
+            {"pos": "v.", "zh": "击球；眨眼", "en": "to hit a ball with a bat, or blink your eyelids quickly", "ex": "She batted the ball far into the outfield.", "ex_zh": "她把球远远击向外场。"},
+        ],
+    },
+    "bowl": {
+        "us": "/boʊl/",
+        "uk": "/bəʊl/",
+        "senses": [
+            {"pos": "n.", "zh": "碗；盆", "en": "a round deep dish used for holding soup, rice, salad, or cereal", "ex": "She poured hot soup into a ceramic bowl.", "ex_zh": "她把热汤倒进了一个陶瓷碗里。"},
+            {"pos": "v.", "zh": "打保龄球；投球", "en": "to roll a heavy ball down a lane toward pins in bowling, or throw a ball in cricket", "ex": "We went bowling with friends on Friday night.", "ex_zh": "我们周五晚上和朋友去打保龄球了。"},
+        ],
+    },
+    "club": {
+        "us": "/klʌb/",
+        "uk": "/klʌb/",
+        "senses": [
+            {"pos": "n.", "zh": "俱乐部；社团；棍棒", "en": "an organized group of people who share a hobby, sport, or interest; or a heavy stick", "ex": "She joined the school photography club last semester.", "ex_zh": "她上学期加入了学校的摄影社团。"},
+        ],
+    },
+    "yoghourt": {
+        "us": "/ˈjoʊɡərt/",
+        "uk": "/ˈjɒɡət/",
+        "senses": [
+            {"pos": "n.", "zh": "酸奶（同 yogurt / yoghurt）", "en": "a thick, slightly sour food made from milk fermented with bacteria (variant spelling of yogurt)", "ex": "I eat plain yogurt with fresh berries every morning.", "ex_zh": "我每天早上吃原味酸奶配新鲜浆果。"},
+        ],
+    },
+    "better": {
+        "us": "/ˈbɛtər/",
+        "uk": "/ˈbɛtə/",
+        "senses": [
+            {"pos": "adj.", "zh": "更好的；较好的（good 的比较级）", "en": "of higher quality, more effective, or more suitable (comparative of good)", "ex": "This new design is much better than the previous version.", "ex_zh": "这个新设计比上一版本好得多。"},
+            {"pos": "adv.", "zh": "更好地；更（well 的比较级）", "en": "in a more skillful, effective, or satisfactory way (comparative of well)", "ex": "She had never sung better.", "ex_zh": "她从未唱得这么好过。"},
+        ],
+    },
+    "a.m.": {
+        "us": "/ˌeɪˈɛm/",
+        "uk": "/ˌeɪˈɛm/",
+        "senses": [
+            {"pos": "adv.", "zh": "上午；午前", "en": "before noon; in the morning (between midnight and 12:00 noon)", "ex": "Let's meet at 11 a.m.", "ex_zh": "我们上午 11 点见吧。"},
+        ],
+    },
+    "sports": {
+        "us": "/spɔːrts/",
+        "uk": "/spɔːts/",
+        "senses": [
+            {"pos": "n.", "zh": "体育运动；运动项目", "en": "physical games and activities requiring skill and competition, played individually or in teams", "ex": "She enjoys outdoor sports like tennis and cycling.", "ex_zh": "她喜欢网球和骑行等户外运动。"},
+        ],
+    },
+    "wizard": {
+        "us": "/ˈwɪzərd/",
+        "uk": "/ˈwɪzəd/",
+        "senses": [
+            {"pos": "n.", "zh": "巫师；魔法师；奇才", "en": "a person who performs magic in stories, or someone extraordinarily skilled at a task", "ex": "He is a real wizard with computer shortcuts.", "ex_zh": "他简直是电脑快捷键奇才。"},
+            {"pos": "adj.", "zh": "神奇的；有魔力的", "en": "relating to or using magical powers", "ex": "The wizard duel lit up the entire night sky.", "ex_zh": "魔法师的对决照亮了整片夜空。"},
+        ],
+    },
+    "dryer": {
+        "us": "/ˈdraɪər/",
+        "uk": "/ˈdraɪə/",
+        "senses": [
+            {"pos": "n.", "zh": "烘干机；吹风机；干燥剂", "en": "a machine or device that removes moisture from clothes, hair, or other things", "ex": "Somebody borrowed my hair dryer this morning.", "ex_zh": "今天早上有人借走了我的吹风机。"},
+        ],
+    },
+    "westerner": {
+        "us": "/ˈwɛstərnər/",
+        "uk": "/ˈwɛstənə/",
+        "senses": [
+            {"pos": "n.", "zh": "西方人", "en": "a person who comes from or lives in a Western country, such as Europe, North America, or Australia", "ex": "Many Westerners enjoy learning Chinese calligraphy.", "ex_zh": "许多西方人喜欢学习中国书法。"},
+        ],
+    },
+    "ought": {
+        "us": "/ɔːt/",
+        "uk": "/ɔːt/",
+        "senses": [
+            {"pos": "v.", "zh": "应该；应当（情态动词）", "en": "used to say what is the right, proper, or expected thing to do (similar to should)", "ex": "You ought to get more rest before the exam.", "ex_zh": "考试前你应该多休息。"},
+        ],
+    },
+    "start-up": {
+        "us": "/ˈstɑːrtʌp/",
+        "uk": "/ˈstɑːtʌp/",
+        "senses": [
+            {"pos": "n.", "zh": "初创公司；新创办的企业", "en": "a newly established business or company, especially in technology", "ex": "She joined a small software start-up after graduating.", "ex_zh": "她毕业后加入了一家小型软件初创公司。"},
+        ],
+    },
+}
+
+# Complete definitions replacing legacy WordNet baseline ellipses (eliminates 100% of data-layer truncations)
+ELLIPSIS_CLEAN_EN: dict[str, str] = {
+    "africa": "the second largest continent on Earth, located south of Europe and west of Asia",
+    "america": "the United States of America, or the continents of North and South America",
+    "antarctica": "the very cold continent surrounding the South Pole, mostly covered by ice",
+    "asia": "the largest and most populous continent on Earth, east of Europe",
+    "australia": "a large country and continent in the Southern Hemisphere between the Pacific and Indian Oceans",
+    "britain": "Great Britain, or the United Kingdom (England, Scotland, Wales, and Northern Ireland)",
+    "europe": "the continent located west of Asia and north of Africa",
+    "germany": "a country in central Europe whose capital is Berlin",
+    "italy": "a country in southern Europe known for its peninsula shape, history, and cuisine; capital Rome",
+    "london": "the capital and largest city of England and the United Kingdom",
+    "maths": "mathematics; the study of numbers, shapes, quantities, and patterns (British English)",
+    "new york": "the largest city in the United States, or the state of New York",
+    "ping-pong": "table tennis; an indoor game played with small paddles and a light hollow ball on a table",
+    "prc": "the People's Republic of China",
+    "russia": "the largest country in the world by area, spanning eastern Europe and northern Asia",
+    "south africa": "a country at the southern tip of Africa",
+    "uk": "the United Kingdom of Great Britain and Northern Ireland",
+    "usa": "the United States of America",
+    "wto": "the World Trade Organization, an international body governing global trade rules",
+    "aids": "acquired immunodeficiency syndrome, a serious disease of the immune system caused by HIV",
+    "christianity": "the major world religion based on the life and teachings of Jesus Christ",
+    "esthetics": "the branch of philosophy dealing with beauty, art, and artistic taste (US spelling of aesthetics)",
+    "farther": "at or to a greater physical distance (comparative of far)",
+    "farthest": "at or to the greatest physical distance (superlative of far)",
+    "liter": "a metric unit of liquid volume equal to 1,000 milliliters (US spelling; UK: litre)",
+    "sulphur": "a yellow nonmetallic chemical element (UK spelling; US: sulfur)",
+    "underdeveloped": "not yet fully developed, grown, or economically advanced",
+    "healthcare": "the organized provision of medical services to prevent, treat, and manage illness",
+    "billion": "a very large number equal to one thousand million (1,000,000,000) in modern English",
+    "chat show": "a television or radio program where a host interviews well-known guests",
+    "cybercafe": "a cafe that provides computers and internet access for customers",
+    "diarrhoea": "an illness causing frequent watery bowel movements (UK spelling; US: diarrhea)",
+    "e-mail": "electronic mail; messages sent digitally between computers or devices over the internet",
+    "microcomputer": "a small personal computer built around a microprocessor",
+    "neurosis": "a mental condition involving anxiety, stress, or obsessive behavior without losing touch with reality",
+    "typhoid": "a serious bacterial infection spread by contaminated food or water, causing high fever",
+}
+
+CLEAN_SEMICOLON_EN: dict[str, str] = {
+    "easy-going": "relaxed, calm, and tolerant; not easily upset or worried",
+    "kilogramme": "a metric unit of mass equal to 1,000 grams (UK spelling of kilogram)",
+    "nowhere": "not in or to any place; at no location",
+    "neighbouring": "located near or next to a particular place (UK spelling of neighboring)",
+    "exaggerate": "to make something seem larger, better, worse, or more important than it really is",
+    "phenix": "a mythical bird said to rise reborn from its own ashes (variant spelling of phoenix)",
 }
 
 
 def load_ipa_dict(path: Path) -> dict[str, str]:
-    """Load clean phonemic IPA map from open-dict-data/ipa-dict TSV (`word\t/ipa1/, /ipa2/`)."""
+    """Load clean phonemic IPA map from open-dict-data/ipa-dict TSV (`word\t/ipa1/, /ipa2/`).
+    Prefers canonical full pronunciations (e.g. preserving final /d/ or /t/ matching spelling)
+    over casual reduced first candidates like `/ɝˈaʊn/` for `around` or `/ˈnɛks/` for `next`."""
     out: dict[str, str] = {}
     if not path.exists():
         return out
@@ -279,53 +580,62 @@ def load_ipa_dict(path: Path) -> dict[str, str]:
         wl = word.strip().lower()
         if not wl:
             continue
-        first = raw_ipas.split(",", 1)[0].strip()
-        if first.startswith("/") and first.endswith("/"):
-            # Normalize eSpeak/CMU symbols to clean textbook learner IPA
-            first = (
-                first.replace("\u0361", "")
-                .replace("\u035c", "")
-                .replace("\u0303", "")
-                .replace("ɹ", "r")
-                .replace("ɫ", "l")
-                .replace("ɬ", "l")
-                .replace("ɐ", "ə")
-                .replace("ʲ", "")
-            )
-            # Distinguish stressed /ɜːr/ (work, first, occur) vs unstressed /ər/ (water, better, actor)
-            def _fix_rhotic(s: str) -> str:
-                parts = re.split(r"([ˈˌ])", s)
-                out_p = []
-                in_stress = False
-                for pt in parts:
-                    if pt in ("ˈ", "ˌ"):
-                        in_stress = True
-                        out_p.append(pt)
-                        continue
-                    if "ɝ" in pt:
-                        if in_stress:
-                            # Only the FIRST vowel after ˈ is stressed; any later ɝ is unstressed
-                            chars = []
-                            seen_v = False
-                            for ch in pt:
-                                if ch == "ɝ":
-                                    chars.append("ər" if seen_v else "ɜːr")
+        cands = [c.strip() for c in raw_ipas.split(",") if c.strip().startswith("/") and c.strip().endswith("/")]
+        if not cands:
+            continue
+        chosen = cands[0]
+        if wl.endswith("d") and not chosen.endswith("d/"):
+            alt = next((c for c in cands if c.endswith("d/")), None)
+            if alt:
+                chosen = alt
+        elif wl.endswith("t") and not chosen.endswith("t/"):
+            alt = next((c for c in cands if c.endswith("t/")), None)
+            if alt:
+                chosen = alt
+        # Normalize eSpeak/CMU symbols to clean textbook learner IPA
+        first = (
+            chosen.replace("\u0361", "")
+            .replace("\u035c", "")
+            .replace("\u0303", "")
+            .replace("ɹ", "r")
+            .replace("ɫ", "l")
+            .replace("ɬ", "l")
+            .replace("ɐ", "ə")
+            .replace("ʲ", "")
+        )
+        # Distinguish stressed /ɜːr/ (work, first, occur) vs unstressed /ər/ (water, better, actor)
+        def _fix_rhotic(s: str) -> str:
+            parts = re.split(r"([ˈˌ])", s)
+            out_p = []
+            in_stress = False
+            for pt in parts:
+                if pt in ("ˈ", "ˌ"):
+                    in_stress = True
+                    out_p.append(pt)
+                    continue
+                if "ɝ" in pt:
+                    if in_stress:
+                        chars = []
+                        seen_v = False
+                        for ch in pt:
+                            if ch == "ɝ":
+                                chars.append("ər" if seen_v else "ɜːr")
+                                seen_v = True
+                            else:
+                                chars.append(ch)
+                                if ch in "aeiouæɑɒɔəɛɜɪʊʌ":
                                     seen_v = True
-                                else:
-                                    chars.append(ch)
-                                    if ch in "aeiouæɑɒɔəɛɜɪʊʌ":
-                                        seen_v = True
-                            out_p.append("".join(chars))
-                        else:
-                            out_p.append(pt.replace("ɝ", "ər"))
+                        out_p.append("".join(chars))
                     else:
-                        out_p.append(pt)
-                    if pt:
-                        in_stress = False
-                return "".join(out_p)
-            if "ɝ" in first:
-                first = _fix_rhotic(first)
-            out[wl] = first
+                        out_p.append(pt.replace("ɝ", "ər"))
+                else:
+                    out_p.append(pt)
+                if pt:
+                    in_stress = False
+            return "".join(out_p)
+        if "ɝ" in first:
+            first = _fix_rhotic(first)
+        out[wl] = first
     return out
 
 
@@ -488,11 +798,12 @@ def main() -> None:
     kaikki: dict = json.loads(KAIKKI_SUBSET.read_text(encoding="utf-8"))
     ipa_us_map = load_ipa_dict(IPA_US_PATH)
     ipa_uk_map = load_ipa_dict(IPA_UK_PATH)
+    het_senses_map, _ = build_heteronym_slug_map()
     irr_rev = build_irr_reverse_map()
     print(
         f"Loaded Kaikki subset: {len(kaikki):,} words | "
         f"ipa-dict US={len(ipa_us_map):,} UK={len(ipa_uk_map):,} | "
-        f"reverse irregular forms: {len(irr_rev)}"
+        f"heteronyms={len(het_senses_map)} | reverse irregular forms: {len(irr_rev)}"
     )
 
     for dn in STD_DECKS:
@@ -513,13 +824,35 @@ def main() -> None:
                 preserved_curated += 1
                 continue
 
-            # 2. Preserve curated heteronyms (with their double-underscore audio slugs)
-            if wl in HETERONYMS:
+            # 2. Rebuild curated heteronyms directly from HETERONYMS + audio slugs (header synced to senses[0])
+            if wl in het_senses_map:
+                hs = [dict(s) for s in het_senses_map[wl]]
+                dct[wl] = {
+                    "uk": hs[0].get("uk", ""),
+                    "us": hs[0].get("us", ""),
+                    "heteronym": True,
+                    "senses": hs,
+                }
                 preserved_curated += 1
                 continue
 
             # 3. Preserve curated core short words & closed-class function words (with dual IPA)
             if wl in ALL_FIXES or wl in CORE_DICT_FIXES or wl in LEARNER_FIRST_SENSES:
+                # Deduplicate identical (pos, zh) if present in legacy curated entries (e.g. a.m.)
+                ss = existing.get("senses") or []
+                if len(ss) > 1:
+                    dedup, idx_m = [], {}
+                    for sn in ss:
+                        key = ((sn.get("pos") or "").strip().lower(), (sn.get("zh") or "").strip())
+                        if key[1] and key in idx_m:
+                            pi = idx_m[key]
+                            if sn.get("ex") and not dedup[pi].get("ex"):
+                                dedup[pi] = sn
+                        else:
+                            if key[1]:
+                                idx_m[key] = len(dedup)
+                            dedup.append(sn)
+                    existing["senses"] = dedup
                 if wl in irr_rev and existing.get("senses"):
                     rev_note = "；".join(irr_rev[wl][:2])
                     zh0 = existing["senses"][0].get("zh") or ""
@@ -546,6 +879,17 @@ def main() -> None:
                     zh0 = existing["senses"][0].get("zh") or ""
                     if "的过去" not in zh0:
                         existing["senses"][0]["zh"] = f"{zh0}（{rev_note}）"
+
+        # Final post-pass for words not in Kaikki subset (ensures zero legacy ellipsis/fullwidth-semicolon leftovers)
+        for wl, e in dct.items():
+            if wl in ELLIPSIS_CLEAN_EN and e.get("senses"):
+                for sn in e["senses"]:
+                    if (sn.get("en") or "").strip().endswith(("…", "...")):
+                        sn["en"] = ELLIPSIS_CLEAN_EN[wl]
+            if wl in CLEAN_SEMICOLON_EN and e.get("senses"):
+                for sn in e["senses"]:
+                    if "；" in (sn.get("en") or ""):
+                        sn["en"] = CLEAN_SEMICOLON_EN[wl]
 
         dict_path.write_text(json.dumps(dct, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         kb = dict_path.stat().st_size / 1024

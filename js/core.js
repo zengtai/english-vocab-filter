@@ -781,3 +781,34 @@ export function normalizeFontScale(raw) {
   if (s === "1.45") return "1.5";
   return "1";
 }
+
+/**
+ * Shared POS-aware sense selector used by both grid flashcards (app.js)
+ * and immersive typing practice (practice.js).
+ * Ensures definition, IPA, audio slug, and example always come from the same sense.
+ */
+export function pickSenseForFilter(dictEntry, filterPos = []) {
+  const senses = Array.isArray(dictEntry?.senses) ? dictEntry.senses : [];
+  if (!senses.length) {
+    return { senseIdx: 0, sense: null, missingPos: "", matched: false };
+  }
+  const activeFilter = Array.isArray(filterPos) ? filterPos.filter(Boolean) : [];
+  if (!activeFilter.length) {
+    return { senseIdx: 0, sense: senses[0], missingPos: "", matched: true };
+  }
+  const normFilter = new Set(activeFilter.map((p) => String(p || "").trim().toLowerCase()));
+  const hitIdx = senses.findIndex((s) => {
+    const sp = String(s?.pos || "").trim().toLowerCase();
+    const normS = sp.includes("modal") ? "v." : sp;
+    return normFilter.has(normS) || normFilter.has(sp);
+  });
+  if (hitIdx >= 0) {
+    return { senseIdx: hitIdx, sense: senses[hitIdx], missingPos: "", matched: true };
+  }
+  return {
+    senseIdx: 0,
+    sense: senses[0],
+    missingPos: activeFilter.join(" / "),
+    matched: false,
+  };
+}

@@ -7,8 +7,8 @@
  * - Balanced group partitioning, full keyboard summary shortcuts, KeySeki CDN audio
  */
 
-import { resolveIrrForms, splitIrrVariants } from "./core.js?v=2.6.3";
-import { isEn } from "./i18n.js?v=2.6.3";
+import { pickSenseForFilter, resolveIrrForms, splitIrrVariants } from "./core.js?v=2.6.4";
+import { isEn } from "./i18n.js?v=2.6.4";
 
 const PRAC_PREF_KEY = "evf_practice_prefs_v1";
 const AUDIO_CDN_BASE = "https://audio.keyseki.com/v3";
@@ -589,18 +589,9 @@ export function createPracticeController({ getDataVersion, onClose }) {
   }
 
   function pickInitialSense(word, filterPos) {
-    if (!filterPos || !filterPos.length) return { senseIdx: 0, missingPos: "" };
     const dictEntry = dictData[(word || "").toLowerCase()] || {};
-    const senses = Array.isArray(dictEntry.senses) ? dictEntry.senses : [];
-    if (!senses.length) return { senseIdx: 0, missingPos: "" };
-    const normFilter = new Set(filterPos.map((p) => (p || "").trim().toLowerCase()));
-    const hitIdx = senses.findIndex((s) => {
-      const sp = (s?.pos || "").trim().toLowerCase();
-      const normS = sp.includes("modal") ? "v." : sp;
-      return normFilter.has(normS) || normFilter.has(sp);
-    });
-    if (hitIdx >= 0) return { senseIdx: hitIdx, missingPos: "" };
-    return { senseIdx: 0, missingPos: filterPos.join(" / ") };
+    const picked = pickSenseForFilter(dictEntry, filterPos);
+    return { senseIdx: picked.senseIdx, missingPos: picked.missingPos };
   }
 
   function startPass(idx) {
@@ -1033,7 +1024,8 @@ export function createPracticeController({ getDataVersion, onClose }) {
     if (en) {
       zhEl.hidden = true;
       enToggleBtn.hidden = true;
-      const enDef = activeSense.en || senses.find((s) => s?.en)?.en || "";
+      // Strictly keep definition bound to the active sense (no cross-sense fallback)
+      const enDef = activeSense.en || "";
       enRow.hidden = !enDef;
       enEl.textContent = enDef;
     } else {
@@ -1163,8 +1155,9 @@ export function createPracticeController({ getDataVersion, onClose }) {
       }
     } else {
       tenseBar.hidden = true;
-      const exText = activeSense.ex || senses.find((s) => s.ex)?.ex || "";
-      const exZh = activeSense.ex_zh || "";
+      // Strictly bind example and its Chinese translation to the active sense (never borrow another sense's example)
+      const exText = activeSense.ex || "";
+      const exZh = exText ? (activeSense.ex_zh || "") : "";
       if (exText) {
         exBox.hidden = false;
         const shouldMask = stage !== "L1" && !peeking;
@@ -1222,10 +1215,10 @@ export function createPracticeController({ getDataVersion, onClose }) {
       $("pracMistakesTitle").textContent = en ? `Words to review (${mistakes.length})` : `本轮易错词（${mistakes.length} 词）`;
       mList.innerHTML = mistakes.map(({ rec, count }) => {
         const d = dictData[rec.word.toLowerCase()];
-        const s0 = d?.senses?.[0];
+        const sPicked = isIrrMode() ? null : pickSenseForFilter(d, activeFilterPos).sense;
         const def = isIrrMode()
           ? `${rec.irr_past} → ${rec.irr_pp}`
-          : (en ? (s0?.en || d?.senses?.find((s) => s?.en)?.en || "") : (s0?.zh || s0?.en || ""));
+          : (en ? (sPicked?.en || "") : (sPicked?.zh || sPicked?.en || ""));
         return `<div class="prac-mistake-row"><strong>${escapeHtml(rec.word)}</strong><span class="prac-mistake-def">${escapeHtml(def)}</span><span class="prac-mistake-cnt">${count}×</span></div>`;
       }).join("");
     } else {

@@ -21,7 +21,10 @@ import json
 import re
 from pathlib import Path
 
-from heteronyms import HETERONYMS
+try:
+    from pipeline.heteronyms import HETERONYMS
+except ImportError:
+    from heteronyms import HETERONYMS
 
 ROOT = Path(__file__).resolve().parent.parent
 CDN_BASE = "https://audio.keyseki.com/v3"
@@ -169,6 +172,11 @@ def main() -> None:
                     changed = True
             if changed:
                 patched += 1
+            if entry.get("heteronym") and senses:
+                if senses[0].get("us"):
+                    entry["us"] = senses[0]["us"]
+                if senses[0].get("uk"):
+                    entry["uk"] = senses[0]["uk"]
 
         p.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         print(f"{p.name:28s}: attached heteronym audio slugs to {patched:2d} words")

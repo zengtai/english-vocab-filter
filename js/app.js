@@ -21,13 +21,14 @@ import {
   normalizeFontScale,
   normalizeWordRecord,
   orderAndFormatWords,
+  pickSenseForFilter,
   resolveIrrForms,
   selectExportSlice,
   serializeWords,
   validateInputs,
-} from "./core.js?v=2.6.3";
-import { initThemeSwitcher } from "./themes.js?v=2.6.3";
-import { createPracticeController, loadDeckDict, speakText } from "./practice.js?v=2.6.3";
+} from "./core.js?v=2.6.4";
+import { initThemeSwitcher } from "./themes.js?v=2.6.4";
+import { createPracticeController, loadDeckDict, speakText } from "./practice.js?v=2.6.4";
 import {
   applyStaticI18n,
   getDefaultDeckId,
@@ -41,11 +42,11 @@ import {
   tAffixLabel,
   tDeckMeta,
   tTopic,
-} from "./i18n.js?v=2.6.3";
+} from "./i18n.js?v=2.6.4";
 
 const GITHUB_REPO_URL = "https://github.com/zengtai/english-vocab-filter";
-const APP_VERSION = "v2.6.3";
-const DATA_VERSION = "2.6.3";
+const APP_VERSION = "v2.6.4";
+const DATA_VERSION = "2.6.4";
 const STORAGE_KEY = "evf_state_v2";
 const SCHEMES_KEY = "evf_schemes_v2";
 const SECTIONS_KEY = "evf_sections_v2";
@@ -1476,12 +1477,17 @@ function renderPreview() {
     topRow.appendChild(topRight);
     chip.appendChild(topRow);
 
-    // Row 2: Speak Audio Button + IPA
+    // Row 2: Speak Audio Button + IPA (all derived from the exact same POS-matched sense as Practice)
     const isDictLoading = activeCardDictDeckId !== deckId;
     const entry = !isDictLoading ? (dictMap[w.word.toLowerCase()] || null) : null;
-    const s0 = entry?.senses?.[0] || null;
+    const picked = !isIrrDeck
+      ? pickSenseForFilter(entry, state.filter.pos)
+      : { senseIdx: 0, sense: entry?.senses?.[0] || null, missingPos: "", matched: true };
+    const activeSense = picked.sense;
     const ipaText = entry
-      ? (cardAccent === "uk" ? (s0?.uk || entry.uk || entry.us) : (s0?.us || entry.us || entry.uk)) || ""
+      ? (cardAccent === "uk"
+          ? (activeSense?.uk || entry.uk || entry.us)
+          : (activeSense?.us || entry.us || entry.uk)) || ""
       : "";
 
     const phonRow = document.createElement("div");
@@ -1490,14 +1496,17 @@ function renderPreview() {
     const speakBtn = document.createElement("button");
     speakBtn.type = "button";
     speakBtn.className = "card-speak-btn";
-    speakBtn.title = enUi ? `Pronounce "${w.word}" (${cardAccent.toUpperCase()})` : `播放发音 (${cardAccent === "uk" ? "英音" : "美音"})`;
+    const activePosNote = !isIrrDeck && activeSense?.pos && state.filter.pos?.length ? ` [${activeSense.pos}]` : "";
+    speakBtn.title = enUi
+      ? `Pronounce "${w.word}"${activePosNote} (${cardAccent.toUpperCase()})`
+      : `播放发音${activePosNote} (${cardAccent === "uk" ? "英音" : "美音"})`;
     speakBtn.setAttribute("aria-label", speakBtn.title);
     speakBtn.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
     speakBtn.onclick = (e) => {
       e.stopPropagation();
       const baseForm = entry?.forms?.base;
-      const customSlug = baseForm?.audio || s0?.audio || "";
-      const fallbackText = baseForm?.audioFallback || s0?.audioFallback || w.word;
+      const customSlug = baseForm?.audio || activeSense?.audio || "";
+      const fallbackText = baseForm?.audioFallback || activeSense?.audioFallback || w.word;
       const audOpts = customSlug ? { audioSlug: customSlug, fallbackText } : {};
       speakText(w.word, cardAccent, audOpts);
     };
@@ -1516,11 +1525,14 @@ function renderPreview() {
     }
     chip.appendChild(phonRow);
 
-    // Row 3: Concise 1-line Meaning (strictly never leak Chinese in EN UI)
-    const sensesArr = Array.isArray(entry?.senses) ? entry.senses : [];
-    const defText = enUi
-      ? (sensesArr.find((s) => s?.en)?.en || "")
-      : (s0?.zh || sensesArr.find((s) => s?.zh)?.zh || s0?.en || "");
+    // Row 3: Concise 1-line Meaning from the exact same activeSense (never leak Chinese or cross-sense fallback)
+    const rawDefText = activeSense
+      ? (enUi ? (activeSense.en || "") : (activeSense.zh || activeSense.en || ""))
+      : "";
+    const fallbackPrefix = !isIrrDeck && picked.missingPos
+      ? (enUi ? `[no ${picked.missingPos}] ` : `[暂无${picked.missingPos}] `)
+      : "";
+    const defText = rawDefText ? `${fallbackPrefix}${rawDefText}` : "";
     const defRow = document.createElement("div");
     defRow.className = "word-chip-def";
     if (isDictLoading) {
@@ -1529,8 +1541,14 @@ function renderPreview() {
       skDef.setAttribute("aria-hidden", "true");
       defRow.appendChild(skDef);
     } else {
-      defRow.textContent = defText;
-      if (defText) defRow.title = defText;
+      defRow.textContent = defText || (activeSense && enUi ? "(No English definition for this sense)" : "");
+      if (picked.missingPos) {
+        defRow.title = enUi
+          ? `No dedicated "${picked.missingPos}" sense yet — showing ${activeSense?.pos || "default"}: ${rawDefText}`
+          : `当前词典暂无「${picked.missingPos}」独立释义，暂展示 ${activeSense?.pos || "默认"}：${rawDefText}`;
+      } else if (rawDefText) {
+        defRow.title = activeSense?.pos ? `[${activeSense.pos}] ${rawDefText}` : rawDefText;
+      }
     }
     chip.appendChild(defRow);
 

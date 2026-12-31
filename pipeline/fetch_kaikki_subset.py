@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT_PATH = Path("/tmp/kaikki_subset.json")
+OUT_PATH = Path("/tmp/kaikki_subset_full.json")
 DUMP_URL = "https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz"
 
 POS_MAP = {
@@ -306,11 +306,8 @@ def main() -> None:
                         if len(zh_hits) >= 2:
                             break
 
-                # Trim verbose gloss cleanly at ~115 chars without trailing punctuation
-                en_clean = gl
-                if len(en_clean) > 115:
-                    en_clean = en_clean[:115].rsplit(" ", 1)[0].rstrip(",;:( ") + "…"
-                en_clean = en_clean.rstrip(",;:")
+                # Preserve full semantically complete English gloss (no fixed-char truncation!)
+                en_clean = re.sub(r"\s+", " ", gl).strip().rstrip(",;:")
 
                 # Demote scatological/anatomical/awkward senses, prefer etymology 1 & original sense order!
                 demoted = 1 if (DEMOTE_GLOSS_RE.search(gl) or is_upper_proper) else 0

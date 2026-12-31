@@ -175,6 +175,26 @@ HETERONYMS = {
             "ex_zh": "她把红丝带系成了一个整齐的蝴蝶结。",
         },
     ],
+    "bass": [
+        {
+            "pos": "n.",
+            "uk": "/beɪs/",
+            "us": "/beɪs/",
+            "zh": "低音；贝斯；男低音",
+            "en": "low-pitched musical sound, the lowest singing voice, or a bass guitar",
+            "ex": "He adjusted the equalizer to emphasize the deep bass.",
+            "ex_zh": "他调整了均衡器以突出浑厚的低音。",
+        },
+        {
+            "pos": "n.",
+            "uk": "/bæs/",
+            "us": "/bæs/",
+            "zh": "鲈鱼",
+            "en": "a type of edible freshwater or saltwater fish",
+            "ex": "They caught a large sea bass early in the morning.",
+            "ex_zh": "他们一大早钓到了一条大海鲈鱼。",
+        },
+    ],
     "close": [
         {
             "pos": "v.",

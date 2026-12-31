@@ -3711,6 +3711,8 @@ body.is-practicing {
   font-size: 0.875rem;
   color: var(--muted);
   line-height: 1.5;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .prac-sense-bar {

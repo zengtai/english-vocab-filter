@@ -72,6 +72,30 @@
     "uk_url": "https://audio.keyseki.com/v3/en-GB/appropriate__v.mp3"
   },
   {
+    "slug": "bass__n1",
+    "word": "bass",
+    "tag": "n1",
+    "pos": "n.",
+    "us_ipa": "/beɪs/",
+    "uk_ipa": "/beɪs/",
+    "zh": "低音；贝斯；男低音",
+    "context_en": "He adjusted the equalizer to emphasize the deep bass.",
+    "us_url": "https://audio.keyseki.com/v3/en-US/bass__n1.mp3",
+    "uk_url": "https://audio.keyseki.com/v3/en-GB/bass__n1.mp3"
+  },
+  {
+    "slug": "bass__n2",
+    "word": "bass",
+    "tag": "n2",
+    "pos": "n.",
+    "us_ipa": "/bæs/",
+    "uk_ipa": "/bæs/",
+    "zh": "鲈鱼",
+    "context_en": "They caught a large sea bass early in the morning.",
+    "us_url": "https://audio.keyseki.com/v3/en-US/bass__n2.mp3",
+    "uk_url": "https://audio.keyseki.com/v3/en-GB/bass__n2.mp3"
+  },
+  {
     "slug": "bow__n",
     "word": "bow",
     "tag": "n",

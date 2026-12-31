@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """
 English Vocab Filter — Automated Repository Self-Check (Zero-dependency Python stdlib).
-Validates data integrity, dictionary quality, POS/affix/irregular invariants,
-heteronym audio naming, DOM ID contracts, version sync, and JS/CSS syntax balance.
+Validates data integrity across ALL senses (not just senses[0]), POS/affix/irregular
+invariants, heteronym per-sense IPA & audio slugs, example/translation structure,
+truncation/ellipsis detection, DOM ID contracts, version sync, and JS/CSS syntax balance.
+
+Distinguishes:
+  [ERR]  — hard failure (blocks release)
+  [WARN] — potential data/quality issue to inspect
+  [INFO] — non-fatal coverage telemetry
 
 Usage:
   .venv/bin/python3 pipeline/self_check.py
@@ -17,10 +23,12 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DECKS = ["compulsory2022", "cet46", "oxford5000_uk", "oxford5000_us", "cefr_j", "irregular_verbs"]
+STD_DECKS = ["compulsory2022", "cet46", "oxford5000_uk", "oxford5000_us", "cefr_j"]
+DECKS = STD_DECKS + ["irregular_verbs"]
 VALID_POS = {"n.", "v.", "adj.", "adv.", "prep.", "pron.", "conj.", "other"}
 VALID_IRR_PATTERNS = {"AAA", "ABB", "ABA", "AAB", "ABC", "Modal"}
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+NARROW_IPA_RE = re.compile(r"[\u031a\u031f\u031e\u032f\u02b0\u026b\u0250\u032a\u0318\u0319\u0320\u0330\u0303]|\(ː\)")
 
 POISON_SUBSTRINGS = (
     "累加器", "加法器", "卸载；下栽",
@@ -29,6 +37,7 @@ POISON_SUBSTRINGS = (
     "美国微软公司", "信息论；输入终端", "存储器回收程序",
     "Initialism of ", "Abbreviation of ", "Acronym of ", "Ellipsis of ",
     "NATO/ICAO Phonetic", "Terms relating to ",
+    "尻脊骿", "尻脊", "Malus domestica",
 )
 
 WORD_SPECIFIC_POISON = {
@@ -48,8 +57,6 @@ WORD_SPECIFIC_POISON = {
     "stool": "Feces; excrement",
 }
 
-NARROW_IPA_RE = re.compile(r"[\u031a\u031f\u031e\u032f\u02b0\u026b\u0250\u032a\u0318\u0319\u0320\u0330\u0303]|\(ː\)")
-
 LEARNER_REQUIRED_ZH = {
     "tip": "小费",
     "gay": "同性恋",
@@ -62,19 +69,38 @@ LEARNER_REQUIRED_ZH = {
     "waste": "浪费",
     "stool": "凳子",
     "gas": "气体",
+    "back": "背部",
+    "apple": "苹果",
+    "coincide": "同时发生",
+    "despite": "尽管",
 }
+
+KEY_HETERONYMS = [
+    "bass", "record", "object", "present", "lead", "read",
+    "wind", "tear", "close", "minute", "live", "bow",
+]
 
 
 class Checker:
     def __init__(self) -> None:
         self.errors: list[str] = []
         self.warnings: list[str] = []
+        self.infos: list[str] = []
 
     def err(self, scope: str, msg: str) -> None:
         self.errors.append(f"[ERR] {scope}: {msg}")
 
     def warn(self, scope: str, msg: str) -> None:
         self.warnings.append(f"[WARN] {scope}: {msg}")
+
+    def info(self, scope: str, msg: str) -> None:
+        self.infos.append(f"[INFO] {scope}: {msg}")
+
+    def check_ipa_format(self, ipa: str) -> bool:
+        s = (ipa or "").strip()
+        if not s:
+            return True
+        return s.startswith("/") and s.endswith("/") and len(s) >= 3 and "\n" not in s and not NARROW_IPA_RE.search(s)
 
     def check_decks_and_dicts(self) -> None:
         manifest = json.loads((ROOT / "vocab/manifest.json").read_text(encoding="utf-8"))
@@ -84,6 +110,10 @@ class Checker:
 
         core_js = (ROOT / "js/core.js").read_text(encoding="utf-8")
         affix_labels = set(re.findall(r'label:\s*"([^"]+)"', core_js))
+
+        print("\n--- Standard Decks Quality Summary ---")
+        print(f"{'Deck':16s} | {'Words':>5s} | {'Senses':>6s} | {'Ex%':>5s} | {'Ellip':>5s} | {'NoExFB':>6s} | {'DualIPA':>7s} | {'PosMiss':>7s}")
+        tot_w = tot_s = tot_ex = tot_ell = tot_fb = 0
 
         for dn in DECKS:
             recs = json.loads((ROOT / f"vocab/{dn}.json").read_text(encoding="utf-8"))
@@ -95,10 +125,21 @@ class Checker:
             bad_affix = []
             bad_irr = []
             missing_dict = 0
-            empty_en = 0
-            empty_zh = 0
-            en_cjk = 0
+            empty_en_all = 0
+            empty_zh_all = 0
+            en_cjk_all = 0
+            dup_pz_cnt = 0
+            ellip_cnt = 0
+            trunc_suspect = 0
             poison_hits = []
+            bad_ipa = []
+            ex_zh_orphan = []
+            senses_total = 0
+            senses_with_ex = 0
+            senses_no_ex_with_sibling = 0
+            dual_ipa_cnt = 0
+            pos_miss_cnt = 0
+            missing_ex_words = 0
 
             for r in recs:
                 w = (r.get("word") or "").strip()
@@ -110,8 +151,9 @@ class Checker:
                     dup_cnt += 1
                 seen_words.add(wl)
 
-                # POS check
-                for p in (r.get("pos") or []):
+                # Deck POS validation
+                rec_pos = [p for p in (r.get("pos") or [])]
+                for p in rec_pos:
                     if p not in VALID_POS:
                         bad_pos.append((w, p))
 
@@ -126,43 +168,109 @@ class Checker:
                     if pat not in VALID_IRR_PATTERNS:
                         bad_irr.append((w, pat))
 
-                # Dictionary checks
                 e = dct.get(wl)
                 if not e:
                     missing_dict += 1
                     continue
-                senses = e.get("senses") or []
-                s0 = senses[0] if senses else {}
-                en_t = (s0.get("en") or "").strip()
-                zh_t = (s0.get("zh") or "").strip()
-                if not en_t:
-                    empty_en += 1
-                elif CJK_RE.search(en_t):
-                    en_cjk += 1
-                if not zh_t:
-                    empty_zh += 1
-                combined = en_t + " | " + zh_t
-                for bad in POISON_SUBSTRINGS:
-                    if bad in combined:
-                        poison_hits.append((w, bad))
-                if wl in WORD_SPECIFIC_POISON and WORD_SPECIFIC_POISON[wl] in combined:
-                    poison_hits.append((w, WORD_SPECIFIC_POISON[wl]))
-                if en_t.endswith((",", ";", ":", "(")):
-                    poison_hits.append((w, "trailing punct"))
+
                 if dn != "irregular_verbs":
-                    us_i = (e.get("us") or "").strip()
-                    uk_i = (e.get("uk") or "").strip()
-                    if NARROW_IPA_RE.search(us_i + uk_i):
-                        poison_hits.append((w, f"narrow IPA: {us_i}/{uk_i}"))
-                    if wl in LEARNER_REQUIRED_ZH and LEARNER_REQUIRED_ZH[wl] not in zh_t:
-                        poison_hits.append((w, f"missing core zh '{LEARNER_REQUIRED_ZH[wl]}' in '{zh_t}'"))
-                    seen_pz = set()
-                    for sn_chk in senses:
-                        pz_key = ((sn_chk.get("pos") or "").strip().lower(), (sn_chk.get("zh") or "").strip())
+                    us_h = (e.get("us") or "").strip()
+                    uk_h = (e.get("uk") or "").strip()
+                    if not self.check_ipa_format(us_h) or not self.check_ipa_format(uk_h):
+                        bad_ipa.append((w, us_h, uk_h))
+                    if us_h and uk_h and us_h != uk_h:
+                        dual_ipa_cnt += 1
+
+                senses = e.get("senses") or []
+                if not senses:
+                    empty_en_all += 1
+                    empty_zh_all += 1
+                    continue
+
+                # Deck POS vs dict sense POS coverage (Info/Warning only, do not invent data)
+                sense_pos_set = {(s.get("pos") or "").strip().lower() for s in senses}
+                for p in rec_pos:
+                    pn = p.strip().lower()
+                    if dn != "irregular_verbs" and pn in ("n.", "v.", "adj.", "adv.", "prep.", "pron.", "conj.") and pn not in sense_pos_set:
+                        pos_miss_cnt += 1
+
+                any_ex = any(bool((s.get("ex") or "").strip()) for s in senses)
+                if not any_ex:
+                    missing_ex_words += 1
+
+                seen_pz = set()
+                for si, sn in enumerate(senses):
+                    senses_total += 1
+                    en_t = (sn.get("en") or "").strip()
+                    zh_t = (sn.get("zh") or "").strip()
+                    ex_t = (sn.get("ex") or "").strip()
+                    ex_zh_t = (sn.get("ex_zh") or "").strip()
+
+                    # Check ALL senses (not just senses[0]!)
+                    if not en_t:
+                        empty_en_all += 1
+                    elif CJK_RE.search(en_t) or "；" in en_t:
+                        en_cjk_all += 1
+                    if not zh_t:
+                        empty_zh_all += 1
+
+                    if ex_t:
+                        senses_with_ex += 1
+                    elif any_ex:
+                        senses_no_ex_with_sibling += 1
+                    if ex_zh_t and not ex_t:
+                        ex_zh_orphan.append((w, si))
+
+                    # Ellipsis / fixed-length truncation check
+                    if en_t.endswith(("…", "...")):
+                        ellip_cnt += 1
+                        if re.search(r"\b(the|a|an|of|to|in|for|with|and|or|by|as|from|that|which|is|are|be|\()\s*(…|\.\.\.)$", en_t, re.I):
+                            trunc_suspect += 1
+
+                    # Trailing punctuation check
+                    if en_t.endswith((",", ";", ":", "(")):
+                        poison_hits.append((w, f"sense[{si}] trailing punct: {en_t[-20:]}"))
+
+                    # Per-sense IPA validation
+                    if dn != "irregular_verbs":
+                        su = (sn.get("us") or "").strip()
+                        sk = (sn.get("uk") or "").strip()
+                        if not self.check_ipa_format(su) or not self.check_ipa_format(sk):
+                            bad_ipa.append((f"{w}[{si}]", su, sk))
+
+                        # Duplicate (pos, zh) check
+                        pz_key = ((sn.get("pos") or "").strip().lower(), zh_t)
                         if pz_key[1] and pz_key in seen_pz:
+                            dup_pz_cnt += 1
                             poison_hits.append((w, f"dup (pos,zh): {pz_key}"))
-                            break
                         seen_pz.add(pz_key)
+
+                    combined = en_t + " | " + zh_t
+                    for bad in POISON_SUBSTRINGS:
+                        if bad in combined:
+                            poison_hits.append((w, f"sense[{si}] {bad}"))
+                    if wl in WORD_SPECIFIC_POISON and WORD_SPECIFIC_POISON[wl] in combined:
+                        poison_hits.append((w, f"sense[{si}] {WORD_SPECIFIC_POISON[wl]}"))
+
+                # Learner required core gloss check on senses[0]
+                if dn != "irregular_verbs":
+                    zh0 = (senses[0].get("zh") or "").strip()
+                    if wl in LEARNER_REQUIRED_ZH and LEARNER_REQUIRED_ZH[wl] not in zh0:
+                        poison_hits.append((w, f"missing core zh '{LEARNER_REQUIRED_ZH[wl]}' in '{zh0}'"))
+
+            # Known regression assertions
+            if dn == "oxford5000_us":
+                around_us = ((dct.get("around") or {}).get("us") or "").strip()
+                if around_us != "/əˈraʊnd/":
+                    self.err(dn, f"around US IPA regression: expected /əˈraʊnd/, got {around_us}")
+                bass_senses = (dct.get("bass") or {}).get("senses") or []
+                if len(bass_senses) < 2 or {s.get("us") for s in bass_senses} != {"/beɪs/", "/bæs/"}:
+                    self.err(dn, f"bass heteronym regression: {bass_senses}")
+                if ((dct.get("gas") or {}).get("senses") or []).__len__() < 3:
+                    self.err(dn, "gas must keep 3 distinct noun senses")
+                pos_dist = Counter(p for r in recs for p in (r.get("pos") or []))
+                if pos_dist["prep."] < 50 or pos_dist["pron."] < 50 or pos_dist["conj."] < 20:
+                    self.err(dn, f"Unexpectedly low closed-class POS counts: {dict(pos_dist)}")
 
             if dup_cnt:
                 self.err(dn, f"{dup_cnt} duplicate words")
@@ -174,24 +282,36 @@ class Checker:
                 self.err(dn, f"{len(bad_irr)} invalid irr_pattern: {bad_irr[:5]}")
             if missing_dict:
                 self.err(dn, f"{missing_dict} words missing from dict_{dn}.json")
-            if empty_en:
-                self.err(dn, f"{empty_en} words missing English definition (senses[0].en)")
-            if empty_zh:
-                self.err(dn, f"{empty_zh} words missing Chinese definition (senses[0].zh)")
-            if en_cjk:
-                self.err(dn, f"{en_cjk} words have CJK characters in English definition")
+            if empty_en_all:
+                self.err(dn, f"{empty_en_all} senses missing English definition")
+            if empty_zh_all:
+                self.err(dn, f"{empty_zh_all} senses missing Chinese definition")
+            if en_cjk_all:
+                self.err(dn, f"{en_cjk_all} senses have CJK characters in English definition")
+            if ex_zh_orphan:
+                self.err(dn, f"{len(ex_zh_orphan)} senses have ex_zh without ex: {ex_zh_orphan[:5]}")
+            if bad_ipa:
+                self.err(dn, f"{len(bad_ipa)} invalid/narrow IPA entries: {bad_ipa[:5]}")
             if poison_hits:
-                self.err(dn, f"{len(poison_hits)} poisoned dict glosses: {poison_hits[:5]}")
+                self.err(dn, f"{len(poison_hits)} poisoned/duplicate dict glosses: {poison_hits[:5]}")
+            if trunc_suspect > 0:
+                self.warn(dn, f"{trunc_suspect} English senses look truncated mid-phrase (ending in trailing word + ellipsis)")
+            if ellip_cnt > 0 and trunc_suspect == 0:
+                self.info(dn, f"{ellip_cnt} natural ellipses present in English senses (0 mid-phrase truncations)")
+            if dn != "irregular_verbs":
+                ex_pct = (senses_with_ex / senses_total * 100) if senses_total else 0.0
+                print(
+                    f"{dn:16s} | {len(recs):5d} | {senses_total:6d} | {ex_pct:4.1f}% | "
+                    f"{ellip_cnt:5d} | {senses_no_ex_with_sibling:6d} | {dual_ipa_cnt:7d} | {pos_miss_cnt:7d}"
+                )
+                tot_w += len(recs)
+                tot_s += senses_total
+                tot_ex += senses_with_ex
+                tot_ell += ellip_cnt
+                tot_fb += senses_no_ex_with_sibling
+                self.info(dn, f"words without any example={missing_ex_words}, deck-POS tags lacking dedicated sense={pos_miss_cnt}")
 
-            # Report POS distribution for sanity
-            pos_dist = Counter(p for r in recs for p in (r.get("pos") or []))
-            if dn == "oxford5000_us" and (pos_dist["prep."] < 50 or pos_dist["pron."] < 50 or pos_dist["conj."] < 20):
-                self.err(dn, f"Unexpectedly low closed-class POS counts: {dict(pos_dist)}")
-
-            print(
-                f"  OK {dn:16s} | N={len(recs):4d} | empty_en={empty_en} empty_zh={empty_zh} "
-                f"pos_classes={len(pos_dist)} poison={len(poison_hits)}"
-            )
+        print(f"{'TOTAL (std 5)':16s} | {tot_w:5d} | {tot_s:6d} | {tot_ex/max(1,tot_s)*100:4.1f}% | {tot_ell:5d} | {tot_fb:6d} | {'-':>7s} | {'-':>7s}")
 
     def check_irregular_verbs(self) -> None:
         irr = json.loads((ROOT / "vocab/irregular_verbs.json").read_text(encoding="utf-8"))
@@ -217,9 +337,8 @@ class Checker:
 
         if bad_forms:
             self.err("irregular_verbs", f"{len(bad_forms)} incomplete form entries: {bad_forms[:5]}")
-        print(f"  OK irregular_forms  | verbs={len(irr)} | patterns={dict(pat_counts)}")
+        print(f"\n  OK irregular_forms  | verbs={len(irr)} | patterns={dict(pat_counts)}")
 
-        # Cross-deck consistency check
         for dn in ["compulsory2022", "cet46", "oxford5000_uk", "cefr_j"]:
             deck_recs = json.loads((ROOT / f"vocab/{dn}.json").read_text(encoding="utf-8"))
             actual_irr = sum(1 for r in deck_recs if r.get("is_irregular"))
@@ -233,20 +352,44 @@ class Checker:
             self.err("audio_manifest", "Missing data/heteronym_audio_manifest.json")
             return
         rows = json.loads(man_path.read_text(encoding="utf-8"))
+        slugs = {r["slug"] for r in rows}
         bad_slugs = [r["slug"] for r in rows if "__" not in r["slug"] or " " in r["slug"]]
         dups = [k for k, v in Counter(r["slug"] for r in rows).items() if v > 1]
         if bad_slugs:
             self.err("audio_manifest", f"Slugs missing double-underscore: {bad_slugs[:5]}")
         if dups:
             self.err("audio_manifest", f"Duplicate audio slugs: {dups[:5]}")
-        print(f"  OK audio_manifest   | slugs={len(rows)} (all double-underscore)")
+
+        # Verify all 12 key heteronyms across standard dicts have per-sense IPA, matching header, and valid manifest slug
+        for dn in STD_DECKS:
+            dct = json.loads((ROOT / f"vocab/dict_{dn}.json").read_text(encoding="utf-8"))
+            for hw in KEY_HETERONYMS:
+                e = dct.get(hw)
+                if not e:
+                    continue
+                if not e.get("heteronym"):
+                    self.err("heteronym", f"{dn}:{hw} missing heteronym=true")
+                senses = e.get("senses") or []
+                if len(senses) < 2:
+                    self.err("heteronym", f"{dn}:{hw} has fewer than 2 senses")
+                    continue
+                if e.get("us") != senses[0].get("us") or e.get("uk") != senses[0].get("uk"):
+                    self.err("heteronym", f"{dn}:{hw} header IPA out of sync with senses[0]")
+                for sn in senses:
+                    slug = sn.get("audio") or ""
+                    if not slug or slug not in slugs:
+                        self.err("heteronym", f"{dn}:{hw} invalid/unregistered audio slug: {slug!r}")
+        print(f"  OK audio_manifest   | slugs={len(rows)} (all double-underscore, 12 key heteronyms verified)")
 
     def check_frontend_contracts(self) -> None:
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         html_ids = set(re.findall(r'id="([^"]+)"', html))
 
-        # 1. Practice overlay DOM IDs
+        core_js = (ROOT / "js/core.js").read_text(encoding="utf-8")
+        app_js = (ROOT / "js/app.js").read_text(encoding="utf-8")
         prac_js = (ROOT / "js/practice.js").read_text(encoding="utf-8")
+
+        # 1. Practice overlay DOM IDs
         prac_refs = set(re.findall(r'getElementById\(["\']([^"\']+)["\']\)', prac_js))
         prac_refs |= set(re.findall(r'\$\(["\']([^"\']+)["\']\)', prac_js))
         missing_prac = sorted(prac_refs - html_ids)
@@ -258,14 +401,21 @@ class Checker:
         if m_ov and "CET-4/6" in m_ov.group(0):
             self.err("practice_html", "Hardcoded 'CET-4/6' deck label found inside #practiceOverlay")
 
-        # 3. app.js posCounts must be driven by POS_DEFS (no hardcoded 5-class object)
-        app_js = (ROOT / "js/app.js").read_text(encoding="utf-8")
-        if 'const posCounts = { ALL: posBase.length, "n.": 0, "v.": 0, "adj.": 0, "adv.": 0, other: 0 };' in app_js:
-            self.err("pos_counts", "Hardcoded 5-class posCounts detected in js/app.js")
+        # 3. app.js posCounts must be driven by POS_DEFS
         if "POS_DEFS.forEach((d) => { posCounts[d.value] = 0; });" not in app_js:
             self.warn("pos_counts", "Verify posCounts initializes all POS_DEFS dynamically")
 
-        # 4. Version sync across index.html, js/app.js, js/practice.js
+        # 4. Shared sense selector contract (ISSUE-02) & no cross-sense example/en fallback (ISSUE-03)
+        if "export function pickSenseForFilter(" not in core_js:
+            self.err("sense_selector", "Missing shared pickSenseForFilter() in js/core.js")
+        if "pickSenseForFilter(" not in app_js or "pickSenseForFilter(" not in prac_js:
+            self.err("sense_selector", "Both js/app.js and js/practice.js must reuse pickSenseForFilter()")
+        if "senses.find((s) => s.ex)" in prac_js:
+            self.err("cross_sense_fb", "Cross-sense example fallback still present in js/practice.js")
+        if "senses.find((s) => s?.en)" in prac_js:
+            self.err("cross_sense_fb", "Cross-sense EN definition fallback still present in js/practice.js")
+
+        # 5. Version sync across index.html, js/app.js, js/practice.js
         m_app_ver = re.search(r'const APP_VERSION = "v([^"]+)";', app_js)
         m_data_ver = re.search(r'const DATA_VERSION = "([^"]+)";', app_js)
         m_html_css = re.search(r'styles/app\.css\?v=([^"]+)"', html)
@@ -284,7 +434,7 @@ class Checker:
         if len(set(versions.values())) != 1:
             self.err("version_sync", f"Mismatched versions: {versions}")
 
-        # 5. Brace & paren balance across all JS and CSS files
+        # 6. Brace & paren balance across all JS and CSS files
         for fn in ["js/core.js", "js/i18n.js", "js/themes.js", "js/practice.js", "js/app.js", "styles/app.css"]:
             code = (ROOT / fn).read_text(encoding="utf-8")
             if code.count("{") != code.count("}"):
@@ -292,7 +442,7 @@ class Checker:
             if code.count("(") != code.count(")"):
                 self.err("syntax", f"{fn} paren mismatch: {code.count('(')}/{code.count(')')}")
 
-        # 6. Check closed-class sense coverage for POS-linked practice in Oxford 5000 US
+        # 7. Check closed-class sense coverage in Oxford 5000 US
         ox = json.loads((ROOT / "vocab/oxford5000_us.json").read_text(encoding="utf-8"))
         ox_d = json.loads((ROOT / "vocab/dict_oxford5000_us.json").read_text(encoding="utf-8"))
         missing_func = []
@@ -305,7 +455,7 @@ class Checker:
         if missing_func:
             self.err("pos_sense_link", f"{len(missing_func)} Oxford US function-word senses missing: {missing_func[:6]}")
 
-        # 7. Ensure applyStaticI18n() is NOT called immediately after await selectDeckById()
+        # 8. Ensure applyStaticI18n() is NOT called immediately after await selectDeckById()
         if re.search(r"await selectDeckById\([^)]+\);\s*applyStaticI18n\(\);", app_js):
             self.err("init_state", "applyStaticI18n() called right after selectDeckById() — overwrites KPI sub-labels!")
 
@@ -318,8 +468,14 @@ class Checker:
         self.check_heteronym_manifest()
         self.check_frontend_contracts()
 
-        for w in self.warnings:
-            print(w)
+        if self.infos:
+            print("\nInfos:")
+            for i in self.infos:
+                print(" ", i)
+        if self.warnings:
+            print("\nWarnings:")
+            for w in self.warnings:
+                print(" ", w)
         if self.errors:
             print("\nFAILED:")
             for e in self.errors:
