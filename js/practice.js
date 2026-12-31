@@ -124,6 +124,12 @@ function buildKeysekiAudioUrl(text, accent = "us", customSlug = "") {
   return `${AUDIO_CDN_BASE}/${locale}/${encodeURIComponent(slug)}.mp3`;
 }
 
+function isAmbiguousHeteronymFallback(clean, customSlug, fallbackText) {
+  if (!customSlug || !customSlug.includes("__")) return false;
+  const fb = (fallbackText || clean).trim().toLowerCase();
+  return !fb || fb === clean.toLowerCase();
+}
+
 function preloadWordAudio(text, accent = "us", opts = {}) {
   const clean = (text || "").trim();
   const slug = (opts?.audioSlug || "").trim().toLowerCase();
@@ -136,7 +142,7 @@ function preloadWordAudio(text, accent = "us", opts = {}) {
     audio.addEventListener("error", () => {
       missingCdnKeys.add(key);
       audioCache.delete(key);
-      if (slug) {
+      if (slug && !isAmbiguousHeteronymFallback(clean, slug, opts?.fallbackText)) {
         const fb = (opts?.fallbackText || clean).trim();
         if (fb) preloadWordAudio(fb, accent);
       }
@@ -165,13 +171,17 @@ export function speakText(text, accent = "us", opts = {}) {
     } catch {}
   }
 
+  const contextEx = (opts?.contextEx || "").trim();
   const speakWord = fallbackText || clean;
+  const ambiguousFallback = isAmbiguousHeteronymFallback(clean, customSlug, fallbackText);
 
-  const fallbackTTS = () => {
+  const fallbackTTS = (overrideText = "") => {
+    const ttsText = (overrideText || speakWord).trim();
+    if (!ttsText) return;
     try {
       if (!("speechSynthesis" in window)) return;
       ttsActive = true;
-      const u = new SpeechSynthesisUtterance(speakWord);
+      const u = new SpeechSynthesisUtterance(ttsText);
       u.lang = accent === "uk" ? "en-GB" : "en-US";
       const voice = pickPreferredVoice(accent);
       if (voice) u.voice = voice;
@@ -239,9 +249,19 @@ export function speakText(text, accent = "us", opts = {}) {
   };
 
   if (customSlug) {
-    // 1. Try custom homograph slug first (e.g. read_past.mp3, wind_v.mp3, wound_past.mp3)
-    // 2. If not uploaded yet, fall back to fallbackText on CDN (e.g. red.mp3 for read_past) -> Youdao -> TTS
-    playCdnBySlug(customSlug, true, () => playCdnBySlug(speakWord, false, playYoudaoFallback));
+    // 1. Try sense-specific heteronym slug first (e.g. bass__n1.mp3, record__v.mp3, read__past.mp3)
+    // 2. If fallbackText is explicitly disambiguated (e.g. "red" for read__past), allow CDN -> Youdao -> TTS
+    // 3. Otherwise NEVER fall back to the ambiguous bare headword (e.g. "bass"), which risks the wrong reading;
+    //    only speak the sense's own context example sentence via TTS when available.
+    playCdnBySlug(customSlug, true, () => {
+      if (!ambiguousFallback) {
+        playCdnBySlug(speakWord, false, playYoudaoFallback);
+      } else if (contextEx) {
+        fallbackTTS(contextEx);
+      } else if (typeof opts?.onMissingAudio === "function") {
+        opts.onMissingAudio(customSlug);
+      }
+    });
   } else {
     playCdnBySlug(speakWord, false, playYoudaoFallback);
   }
@@ -522,9 +542,10 @@ export function createPracticeController({ getDataVersion, onClose }) {
       const activeSense = senses.length ? senses[senseIdx % senses.length] : null;
       const audioSlug = activeSense?.audio || "";
       const fallbackText = activeSense?.audioFallback || rec.word;
+      const contextEx = activeSense?.ex || "";
       return {
         text: rec.word,
-        opts: audioSlug ? { audioSlug, fallbackText } : {},
+        opts: audioSlug ? { audioSlug, fallbackText, contextEx } : {},
       };
     }
     const formObj = dictEntry.forms?.[stepObj.key];
@@ -1257,6 +1278,15 @@ export function createPracticeController({ getDataVersion, onClose }) {
 
   function handleKeyDown(e) {
     if (overlay.hidden) return;
+    // Guard against background inputs retaining focus while Practice is open
+    const activeEl = document.activeElement;
+    if (
+      activeEl &&
+      !overlay.contains(activeEl) &&
+      (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT")
+    ) {
+      activeEl.blur();
+    }
     if (e.key === "Escape") {
       e.preventDefault();
       close();
@@ -1392,6 +1422,16 @@ export function createPracticeController({ getDataVersion, onClose }) {
   }
 
   document.addEventListener("keydown", handleKeyDown);
+  overlay.addEventListener("pointerdown", () => {
+    const activeEl = document.activeElement;
+    if (
+      activeEl &&
+      !overlay.contains(activeEl) &&
+      (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT")
+    ) {
+      activeEl.blur();
+    }
+  });
 
   $("pracExitBtn").onclick = close;
   $("pracBackDoneBtn").onclick = close;
@@ -1499,6 +1539,8 @@ export function createPracticeController({ getDataVersion, onClose }) {
 
     overlay.hidden = false;
     document.body.classList.add("is-practicing");
+    if (!overlay.hasAttribute("tabindex")) overlay.setAttribute("tabindex", "-1");
+    overlay.focus({ preventScroll: true });
 
     dictData = await loadDeckDict(meta?.id || "cet46", getDataVersion());
     if (overlay.hidden || deckMeta !== meta) return;

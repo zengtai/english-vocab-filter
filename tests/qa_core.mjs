@@ -12,6 +12,7 @@ import {
   normalizeFontScale,
   normalizeWordRecord,
   orderAndFormatWords,
+  pickSenseForFilter,
   selectExportSlice,
   serializeWords,
   validateInputs,
@@ -123,6 +124,91 @@ const oxRecs = oxRaw.map((r, i) => normalizeWordRecord(r, i));
   assert.equal(normalizeFontScale("1.3"), "1.25");
   assert.equal(normalizeFontScale("1.45"), "1.5");
   console.log("PASS QA-09: share URL round-trip, malformed param fallback & fontScale migration verified");
+}
+
+// QA-10: pickSenseForFilter() unit tests (all 7 required scenarios)
+{
+  const oxUsDict = JSON.parse(fs.readFileSync(path.join(BASE, "vocab/dict_oxford5000_us.json"), "utf-8"));
+
+  // 1. No POS filter -> default senses[0]
+  const rNone = pickSenseForFilter(oxUsDict.around, []);
+  assert.equal(rNone.senseIdx, 0);
+  assert.equal(rNone.sense.pos, "adv.");
+  assert.equal(rNone.missingPos, "");
+  assert.equal(rNone.matched, true);
+  assert.equal(pickSenseForFilter(oxUsDict.around, null).senseIdx, 0);
+  assert.equal(pickSenseForFilter(oxUsDict.around, undefined).senseIdx, 0);
+
+  // 2. Single POS filter -> matching sense
+  const rAroundPrep = pickSenseForFilter(oxUsDict.around, ["prep."]);
+  assert.equal(rAroundPrep.sense.pos, "prep.");
+  assert.equal(rAroundPrep.matched, true);
+  assert.equal(rAroundPrep.missingPos, "");
+  assert.equal(pickSenseForFilter(oxUsDict.in, ["prep."]).sense.pos, "prep.");
+
+  // 3. Multi POS filter -> first sense matching any selected POS
+  const rRecMulti = pickSenseForFilter(oxUsDict.record, ["adj.", "v."]);
+  assert.equal(rRecMulti.sense.pos, "v.");
+  assert.equal(rRecMulti.sense.audio, "record__v");
+  assert.equal(rRecMulti.matched, true);
+
+  // 4. Missing POS sense -> falls back to senses[0] with explicit missingPos
+  const rMiss = pickSenseForFilter(oxUsDict.around, ["conj."]);
+  assert.equal(rMiss.senseIdx, 0);
+  assert.equal(rMiss.matched, false);
+  assert.equal(rMiss.missingPos, "conj.");
+  const rMissMulti = pickSenseForFilter(oxUsDict.around, ["conj.", "pron."]);
+  assert.equal(rMissMulti.matched, false);
+  assert.equal(rMissMulti.missingPos, "conj. / pron.");
+
+  // 5. Empty / null dict entry
+  for (const empty of [null, undefined, {}, { senses: [] }]) {
+    const rE = pickSenseForFilter(empty, ["v."]);
+    assert.equal(rE.sense, null);
+    assert.equal(rE.senseIdx, 0);
+    assert.equal(rE.matched, false);
+    assert.equal(rE.missingPos, "");
+  }
+
+  // 6. Special POS labels & normalization (modal -> v., case-insensitive, whitespace)
+  const synthetic = {
+    senses: [
+      { pos: "n.", zh: "名词" },
+      { pos: "Modal v.", zh: "情态动词" },
+      { pos: " PREP. ", zh: "介词" },
+    ],
+  };
+  assert.equal(pickSenseForFilter(synthetic, ["v."]).senseIdx, 1);
+  assert.equal(pickSenseForFilter(synthetic, ["  prep. "]).senseIdx, 2);
+  assert.equal(pickSenseForFilter(synthetic, ["MODAL V."]).senseIdx, 1);
+
+  // 7. Heteronym sense selection & IPA/audio binding
+  const recN = pickSenseForFilter(oxUsDict.record, ["n."]);
+  const recV = pickSenseForFilter(oxUsDict.record, ["v."]);
+  assert.equal(recN.sense.us, "/ˈrekərd/");
+  assert.equal(recN.sense.audio, "record__n");
+  assert.equal(recV.sense.us, "/rɪˈkɔːrd/");
+  assert.equal(recV.sense.audio, "record__v");
+
+  const objN = pickSenseForFilter(oxUsDict.object, ["n."]);
+  const objV = pickSenseForFilter(oxUsDict.object, ["v."]);
+  assert.equal(objN.sense.us, "/ˈɑːbdʒekt/");
+  assert.equal(objN.sense.audio, "object__n");
+  assert.equal(objV.sense.us, "/əbˈdʒekt/");
+  assert.equal(objV.sense.audio, "object__v");
+
+  const bass = oxUsDict.bass;
+  assert.equal(bass.senses[0].us, "/beɪs/");
+  assert.equal(bass.senses[0].audio, "bass__n1");
+  assert.equal(bass.senses[1].us, "/bæs/");
+  assert.equal(bass.senses[1].audio, "bass__n2");
+
+  // ISSUE-03 data check: patrol v. has no example; n. has example -> never leaked
+  const patrolV = pickSenseForFilter(oxUsDict.patrol, ["v."]);
+  assert.equal(patrolV.sense.pos, "v.");
+  assert.equal(patrolV.sense.ex || "", "");
+
+  console.log("PASS QA-10: pickSenseForFilter() all 7 scenarios + patrol & heteronym bindings verified");
 }
 
 console.log("\n✅ ALL AUTOMATED CORE QA CHECKS PASSED!");

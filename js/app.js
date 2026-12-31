@@ -1507,7 +1507,9 @@ function renderPreview() {
       const baseForm = entry?.forms?.base;
       const customSlug = baseForm?.audio || activeSense?.audio || "";
       const fallbackText = baseForm?.audioFallback || activeSense?.audioFallback || w.word;
-      const audOpts = customSlug ? { audioSlug: customSlug, fallbackText } : {};
+      const audOpts = customSlug
+        ? { audioSlug: customSlug, fallbackText, contextEx: activeSense?.ex || "" }
+        : {};
       speakText(w.word, cardAccent, audOpts);
     };
     phonRow.appendChild(speakBtn);

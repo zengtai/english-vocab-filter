@@ -4135,6 +4135,15 @@ body.is-practicing {
 }
 
 @media (max-width: 720px) {
+  .word-chip {
+    height: auto;
+    min-height: var(--grid-card-h, 118px);
+  }
+  .word-chip-def {
+    white-space: normal;
+    overflow-wrap: break-word;
+    line-height: 1.38;
+  }
   .prac-irr-track {
     grid-template-columns: 1fr;
     gap: 8px;
